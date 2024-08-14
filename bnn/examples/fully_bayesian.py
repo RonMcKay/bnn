@@ -1,23 +1,49 @@
-import bnn
-from bnn.utils import BayesNetWrapper
+from typing import Tuple
+
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader
-import torchvision
-import torchvision.transforms as trans
+from torch.utils.data import DataLoader, Dataset
+
+import bnn
+from bnn import BModule
+from bnn.utils import BayesNetTrainer
 
 EPOCHS = 200
-BATCH_SIZE = 256
+BATCH_SIZE = 64
 NUM_WORKERS = 0
-GPU = 0
-device = None  # will be set in main
 
 
-class FullyBayesianNeuralNetwork(nn.Module):
-    def __init__(self, n_classes=10):
+class DummyDataset(Dataset):
+    def __init__(self, samples_per_class: int = 300) -> None:
         super().__init__()
 
-        self.model = bnn.Sequential(
+        self.data = torch.cat(
+            (
+                torch.randn((samples_per_class, 1, 32, 32)) - 0.1,
+                torch.randn((samples_per_class, 1, 32, 32)),
+                torch.randn((samples_per_class, 1, 32, 32)) + 0.1,
+            )
+        )
+        self.labels = torch.cat(
+            (
+                torch.zeros((samples_per_class,), dtype=torch.long),
+                torch.ones((samples_per_class,), dtype=torch.long),
+                torch.full((samples_per_class,), 2, dtype=torch.long),
+            )
+        )
+
+    def __len__(self) -> int:
+        return self.data.shape[0]
+
+    def __getitem__(self, index) -> Tuple[torch.Tensor, torch.Tensor]:
+        return self.data[index], self.labels[index]
+
+
+class FullyBayesianNeuralNetwork(BModule):
+    def __init__(self, n_classes=3):
+        super().__init__()
+
+        self.model = nn.Sequential(
             bnn.BConv2d(
                 in_channels=1, out_channels=32, kernel_size=3, stride=1, padding=1
             ),
@@ -39,55 +65,14 @@ class FullyBayesianNeuralNetwork(nn.Module):
             bnn.BLinear(in_features=32, out_features=n_classes),
         )
 
-        # self.model = bnn.Sequential(
-        #     nn.Flatten(),
-        #     bnn.BLinear(in_features=28 * 28, out_features=512),
-        #     nn.Softplus(),
-        #     bnn.BLinear(in_features=512, out_features=256),
-        #     nn.Softplus(),
-        #     bnn.BLinear(in_features=256, out_features=128),
-        #     nn.Softplus(),
-        #     bnn.BLinear(in_features=128, out_features=64),
-        #     nn.Softplus(),
-        #     bnn.BLinear(in_features=64, out_features=32),
-        #     nn.Softplus(),
-        #     bnn.BLinear(in_features=32, out_features=n_classes)
-        # )
-
     def forward(self, x):
-        out, kl = self.model(x)
-        return out, kl
+        out = self.model(x)
+        return out
 
 
 def main():
-    global device
-    if torch.cuda.is_available() and GPU is not None:
-        device = torch.device("cuda:{}".format(GPU))
-    else:
-        print("Cuda is not available. Training will be done on CPU.")
-        device = torch.device("cpu")
-
-    train_data = torchvision.datasets.EMNIST(
-        root="/data/datasets/cl",
-        split="digits",
-        train=True,
-        download=True,
-        transform=trans.ToTensor(),
-    )
-    # take only a subset of 10000 samples for a faster example
-    train_data = torch.utils.data.Subset(
-        train_data, list(torch.randperm(len(train_data)).numpy()[:10000])
-    )
-    val_data = torchvision.datasets.EMNIST(
-        root="/data/datasets/cl",
-        split="digits",
-        train=False,
-        download=True,
-        transform=trans.ToTensor(),
-    )
-    val_data = torch.utils.data.Subset(
-        val_data, list(torch.randperm(len(val_data)).numpy()[:10000])
-    )
+    train_data = DummyDataset()
+    val_data = DummyDataset(samples_per_class=100)
 
     train_loader = DataLoader(
         train_data, batch_size=BATCH_SIZE, shuffle=True, num_workers=NUM_WORKERS
@@ -97,48 +82,36 @@ def main():
     )
 
     net = FullyBayesianNeuralNetwork()
-    net = net.to(device)
 
-    net_wrapper = BayesNetWrapper(
-        net=net,
-        learning_rate=1e-3,
-        cuda=True if GPU is not None else False,
-        scheduling=True,
-        device_ids=[GPU] if GPU is not None else GPU,
+    net_wrapper = BayesNetTrainer(
+        net=net, learning_rate=1e-3, scheduling=True, task="classification"
     )
 
     for epoch in range(EPOCHS):
         avg_train_loss = 0
-        avg_train_acc = 0
         avg_val_acc = 0
 
         # Training Phase
         for i, (x, y) in enumerate(train_loader):
-            # for other ways of setting the batch_weight see e.g. 'get_beta' in
-            # https://github.com/kumar-shridhar/PyTorch-BayesianCNN/blob/master/metrics.py
-            # or the corresponding publication.
-            batch_weight = 2 ** (len(train_loader) - (i + 1)) / (
-                2 ** len(train_loader) - 1
-            )  # Blundell KL weights
-            loss, acc = net_wrapper.fit(x, y, batch_weight=batch_weight, samples=1)
+            loss = net_wrapper.fit(
+                x, y, batch_idx=i + 1, total_batches=len(train_loader), samples=1
+            )
             avg_train_loss += loss
-            avg_train_acc += acc
 
         net_wrapper.scheduler.step()
 
         avg_train_loss /= len(train_loader)
-        avg_train_acc /= len(train_loader)
 
         # Validation Phase
         for x, y in val_loader:
-            pred, ae, eu, kl = net_wrapper.predict(x)
+            pred, ae, eu = net_wrapper.predict(x)
             avg_val_acc += (pred.argmax(1) == y).float().mean().item()
         avg_val_acc /= len(val_loader)
 
         print(
             f"Epoch {epoch + 1:>3} / {EPOCHS:>3} --- "
-            f"Training: {avg_train_loss:>10.2f} / {avg_train_acc:.2%} --- "
-            f"Validation: {avg_val_acc:.2%}"
+            f"Train-Loss: {avg_train_loss:.2f} --- "
+            f"Validation Accuracy: {avg_val_acc:.2%}"
         )
 
 

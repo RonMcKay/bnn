@@ -18,9 +18,9 @@ class DiagonalNormal(PriorDistribution):
     def __init__(self, mean=0, std=1):
         super().__init__()
         if not isinstance(mean, torch.FloatTensor):
-            mean = torch.tensor(mean, dtype=torch.float)
+            mean = torch.tensor(mean, dtype=torch.float32)
         if not isinstance(std, torch.FloatTensor):
-            std = torch.tensor(std, dtype=torch.float)
+            std = torch.tensor(std, dtype=torch.float32)
         self.register_buffer("mean", mean.clone())
         self.register_buffer("std", std.clone())
 
@@ -47,9 +47,9 @@ class Laplace(PriorDistribution):
     def __init__(self, mean, std):
         super().__init__()
         if not isinstance(mean, torch.FloatTensor):
-            mean = torch.tensor(mean, dtype=torch.float)
+            mean = torch.tensor(mean, dtype=torch.float32)
         if not isinstance(std, torch.FloatTensor):
-            std = torch.tensor(std, dtype=torch.float)
+            std = torch.tensor(std, dtype=torch.float32)
         self.register_buffer("mean", mean.clone())
         self.register_buffer("std", std.clone())
 
@@ -65,7 +65,7 @@ class GaussianMixture(PriorDistribution):
     def __init__(self, sigma1, sigma2, pi, mu1=0, mu2=0):
         super().__init__()
         if not isinstance(pi, torch.FloatTensor):
-            pi = torch.tensor(pi, dtype=torch.float)
+            pi = torch.tensor(pi, dtype=torch.float32)
         self.register_buffer("pi", pi.clone())
 
         self.normal1 = DiagonalNormal(mean=mu1, std=sigma1)

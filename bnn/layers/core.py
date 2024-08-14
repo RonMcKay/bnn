@@ -1,0 +1,90 @@
+from functools import partial
+
+import torch
+import torch.nn as nn
+
+from bnn.distributions.posteriors import VariationalDistribution
+from bnn.distributions.priors import PriorDistribution
+
+
+def _set_mean_sampling(module: nn.Module, enable: bool, drop_unused_parameters: bool):
+    if isinstance(module, VariationalDistribution):
+        module.mean_sampling(
+            enable=enable, drop_unused_parameters=drop_unused_parameters
+        )
+
+
+class BModule(nn.Module):
+    def __init__(self):
+        super().__init__()
+
+        self.register_buffer("kl_div", torch.tensor(0.0), persistent=False)
+
+    def reset_kl_div(self) -> None:
+        self.kl_div = torch.tensor(
+            0.0, device=self.kl_div.device, dtype=self.kl_div.dtype
+        )
+
+    def get_kl_div(self) -> torch.Tensor:
+        """
+        Returns the aggregated KL-Divergence from this module and all it's submodules.
+        """
+        module_klds = []
+        # Note that `self.modules()` already includes the self module
+        for module in self.modules():
+            if isinstance(module, BModule):
+                module_klds.append(module.kl_div)
+
+        return sum(module_klds)
+
+    def zero_kl_div(self) -> None:
+        """
+        Resets the KL-Divergence of this module and all it's submodules to zero.
+        """
+        self.reset_kl_div()
+        for module in self.modules():
+            if isinstance(module, BModule):
+                module.reset_kl_div()
+
+    def mean_sampling(
+        self, enable: bool = True, drop_unused_parameters: bool = False
+    ) -> None:
+        """Set mean sampling behavior of all posteriors contained in this module
+        or submodules.
+
+        Args:
+            enable (bool): Wheter to enable mean sampling for posteriors.
+                Defaults to True.
+            drop_unused_parameters (bool): If True, sets parameters that are not needed
+                during mean_sampling to None. This is a one-way operation!
+        """
+        self.apply(
+            partial(
+                _set_mean_sampling,
+                enable=enable,
+                drop_unused_parameters=drop_unused_parameters,
+            )
+        )
+
+    def drop_priors(self) -> None:
+        """Sets priors from all BModules to None.
+
+        This can be helpful, when preparing a model for deployment, as this reduces the
+        memory consumption.
+        Note: In order for this to work, all BModules need to be set to evaluation mode.
+        """
+        self.apply(_delete_prior_distribution)
+
+
+def _delete_prior_distribution(module: nn.Module):
+    if isinstance(module, BModule):
+        kl_compute_fn = getattr(module, "compute_kl_divergence", None)
+        if kl_compute_fn is not None:
+            setattr(module, "compute_kl_divergence", None)
+
+        for attr in dir(module):
+            if attr.startswith("__"):
+                continue
+            attr_obj = getattr(module, attr)
+            if isinstance(attr_obj, PriorDistribution):
+                setattr(module, attr, None)
