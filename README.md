@@ -33,12 +33,6 @@ and install it using [uv](https://docs.astral.sh/uv/)
 uv sync
 ```
 
-Install the optional dependencies used by the example with:
-
-```
-uv sync --extra examples
-```
-
 Run the checks locally with:
 
 ```

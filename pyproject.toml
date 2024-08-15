@@ -5,15 +5,8 @@ description = "PyTorch Bayesian Neural Networks"
 authors = [{ name = "Philipp Oberdiek", email = "git@oberdiek.net" }]
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.7"
-dependencies = [
-    "numpy",
-    "torch",
-    "typing-extensions>=4; python_version < '3.8'",
-]
-
-[project.optional-dependencies]
-examples = ["torchvision"]
+requires-python = ">=3.11"
+dependencies = ["torch"]
 
 [dependency-groups]
 dev = [
@@ -25,7 +18,7 @@ dev = [
     "ruff",
 ]
 release = [
-    "python-semantic-release>=10.6,<11; python_version >= '3.9'",
+    "python-semantic-release~=10.6",
 ]
 
 [build-system]
@@ -40,7 +33,7 @@ default-groups = ["dev"]
 
 [tool.ruff]
 line-length = 88
-target-version = "py37"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]
