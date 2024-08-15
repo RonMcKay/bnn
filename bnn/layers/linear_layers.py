@@ -1,25 +1,28 @@
 import logging
+from typing import Optional
 
-from bnn import BayesianLayer
-from bnn.distributions.posteriors import DiagonalNormal
-from bnn.distributions.priors import GaussianMixture
-from bnn.utils import kldivergence
 import torch
 import torch.nn.functional as F
 
+from bnn.distributions.posteriors import DiagonalNormal, VariationalDistribution
+from bnn.distributions.priors import GaussianMixture, PriorDistribution
+from bnn.utils import kldivergence
 
-class BLinear(BayesianLayer):
+from .core import BModule
+
+
+class BLinear(BModule):
     """Applies a bayesian linear transformation to the incoming data."""
 
     def __init__(
         self,
-        in_features,
-        out_features,
-        weight_prior=None,
-        weight_posterior=None,
-        bias=True,
-        bias_prior=None,
-        bias_posterior=None,
+        in_features: int,
+        out_features: int,
+        weight_prior: Optional[PriorDistribution] = None,
+        weight_posterior: Optional[VariationalDistribution] = None,
+        bias: bool = True,
+        bias_prior: Optional[PriorDistribution] = None,
+        bias_posterior: Optional[VariationalDistribution] = None,
     ):
         super().__init__()
         self.log = logging.getLogger(
@@ -34,7 +37,18 @@ class BLinear(BayesianLayer):
         self.bias_posterior = bias_posterior
         self._init_default_distributions()
 
-    def forward(self, x, **kwargs):
+    def compute_kl_divergence(
+        self, weights: torch.Tensor, bias: Optional[torch.Tensor]
+    ) -> None:
+        self.kl_div = self.kl_div + kldivergence(
+            self.weight_prior, self.weight_posterior, weights
+        )
+        if bias is not None:
+            self.kl_div = self.kl_div + kldivergence(
+                self.bias_prior, self.bias_posterior, bias
+            )
+
+    def forward(self, x):
         weights = self.weight_posterior.sample()
 
         if self.bias:
@@ -44,11 +58,10 @@ class BLinear(BayesianLayer):
 
         output = F.linear(x, weights, bias)
 
-        kl = kldivergence(self.weight_prior, self.weight_posterior, weights)
-        if self.bias:
-            kl = kl + kldivergence(self.bias_prior, self.bias_posterior, bias)
+        if self.training and self.compute_kl_divergence is not None:
+            self.compute_kl_divergence(weights=weights, bias=bias)
 
-        return output, kl
+        return output
 
     def _init_default_distributions(self):
         # specify default priors and variational posteriors

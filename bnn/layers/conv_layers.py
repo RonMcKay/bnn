@@ -1,31 +1,34 @@
 import logging
+from typing import Optional
 
-from bnn import BayesianLayer
-from bnn.distributions.posteriors import DiagonalNormal
-from bnn.distributions.priors import GaussianMixture
-from bnn.utils import kldivergence
 import torch
 import torch.nn.functional as F
 from torch.nn.modules.utils import _pair, _single
 
+from bnn.distributions.posteriors import DiagonalNormal, VariationalDistribution
+from bnn.distributions.priors import GaussianMixture, PriorDistribution
+from bnn.utils import kldivergence
 
-class _BConvNd(BayesianLayer):
+from .core import BModule
+
+
+class _BConvNd(BModule):
     def __init__(
         self,
-        in_channels,
-        out_channels,
-        kernel_size,
-        weight_prior,
-        weight_posterior,
-        bias_prior,
-        bias_posterior,
-        stride,
-        padding,
-        dilation,
-        transposed,
-        output_padding,
-        groups,
-        bias,
+        in_channels: int,
+        out_channels: int,
+        kernel_size: int,
+        weight_prior: PriorDistribution,
+        weight_posterior: VariationalDistribution,
+        bias_prior: PriorDistribution,
+        bias_posterior: VariationalDistribution,
+        stride: int,
+        padding: int,
+        dilation: int,
+        transposed: bool,
+        output_padding: int,
+        groups: int,
+        bias: bool,
     ):
         super().__init__()
         self.log = logging.getLogger(
@@ -99,6 +102,17 @@ class _BConvNd(BayesianLayer):
         for d in dists:
             if getattr(self, d) is None:
                 setattr(self, d, dists[d])
+
+    def compute_kl_divergence(
+        self, weights: torch.Tensor, bias: Optional[torch.Tensor]
+    ) -> None:
+        self.kl_div = self.kl_div + kldivergence(
+            self.weight_prior, self.weight_posterior, weights
+        )
+        if bias is not None:
+            self.kl_div = self.kl_div + kldivergence(
+                self.bias_prior, self.bias_posterior, bias
+            )
 
 
 class BConv1d(_BConvNd):
@@ -175,7 +189,7 @@ class BConv1d(_BConvNd):
             bias,
         )
 
-    def forward(self, x, **kwargs):
+    def forward(self, x):
         weights = self.weight_posterior.sample()
 
         if self.bias:
@@ -193,11 +207,10 @@ class BConv1d(_BConvNd):
             groups=self.groups,
         )
 
-        kl = kldivergence(self.weight_prior, self.weight_posterior, weights)
-        if self.bias:
-            kl = kl + kldivergence(self.bias_prior, self.bias_posterior, bias)
+        if self.training:
+            self.compute_kl_divergence(weights=weights, bias=bias)
 
-        return out, kl
+        return out
 
 
 class BConv2d(_BConvNd):
@@ -272,7 +285,7 @@ class BConv2d(_BConvNd):
             bias,
         )
 
-    def forward(self, x, **kwargs):
+    def forward(self, x):
         weights = self.weight_posterior.sample()
 
         if self.bias:
@@ -290,12 +303,10 @@ class BConv2d(_BConvNd):
             groups=self.groups,
         )
 
-        kl = kldivergence(self.weight_prior, self.weight_posterior, weights)
+        if self.training:
+            self.compute_kl_divergence(weights=weights, bias=bias)
 
-        if self.bias:
-            kl = kl + kldivergence(self.bias_prior, self.bias_posterior, bias)
-
-        return out, kl
+        return out
 
 
 class _BConvTransposeNd(_BConvNd):
@@ -371,7 +382,7 @@ class BConvTranspose1d(_BConvTransposeNd):
             bias,
         )
 
-    def forward(self, x, **kwargs):
+    def forward(self, x):
         weights = self.weight_posterior.sample()
 
         if self.bias:
@@ -389,12 +400,10 @@ class BConvTranspose1d(_BConvTransposeNd):
             groups=self.groups,
         )
 
-        kl = kldivergence(self.weight_prior, self.weight_posterior, weights)
+        if self.training:
+            self.compute_kl_divergence(weights=weights, bias=bias)
 
-        if self.bias:
-            kl = kl + kldivergence(self.bias_prior, self.bias_posterior, bias)
-
-        return out, kl
+        return out
 
 
 class BConvTranspose2d(_BConvTransposeNd):
@@ -434,7 +443,7 @@ class BConvTranspose2d(_BConvTransposeNd):
             bias,
         )
 
-    def forward(self, x, **kwargs):
+    def forward(self, x):
         weights = self.weight_posterior.sample()
 
         if self.bias:
@@ -452,9 +461,7 @@ class BConvTranspose2d(_BConvTransposeNd):
             groups=self.groups,
         )
 
-        kl = kldivergence(self.weight_prior, self.weight_posterior, weights)
+        if self.training:
+            self.compute_kl_divergence(weights=weights, bias=bias)
 
-        if self.bias:
-            kl = kl + kldivergence(self.bias_prior, self.bias_posterior, bias)
-
-        return out, kl
+        return out

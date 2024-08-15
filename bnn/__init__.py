@@ -1,9 +1,4 @@
-import torch.nn as nn
-
-
-class BayesianLayer(nn.Module):
-    def __init__(self):
-        super().__init__()
+__version__ = "0.9.1"
 
 
 from .layers import (  # noqa: F401
@@ -12,5 +7,6 @@ from .layers import (  # noqa: F401
     BConvTranspose1d,
     BConvTranspose2d,
     BLinear,
+    BModule,
 )
 from .utils import BayesNetWrapper, KLLoss, Sequential  # noqa: F401
