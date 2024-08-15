@@ -60,8 +60,8 @@ jobs:
         run: >-
           uv run python -c
           "import bnn; from importlib.metadata import version;
-          assert bnn.__version__ == version('bnn'),
-          (bnn.__version__, version('bnn'))"
+          assert bnn.__version__ == version('bnn-pytorch'),
+          (bnn.__version__, version('bnn-pytorch'))"
 
   conventional-commits:
     name: conventional-commits

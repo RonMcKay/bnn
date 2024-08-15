@@ -92,7 +92,7 @@ wheels = [
 ]
 
 [[package]]
-name = "bnn"
+name = "bnn-pytorch"
 version = "1.0.0"
 source = { editable = "." }
 dependencies = [

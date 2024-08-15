@@ -1,5 +1,5 @@
 [project]
-name = "bnn"
+name = "bnn-pytorch"
 version = "1.0.0"
 description = "PyTorch Bayesian Neural Networks"
 authors = [{ name = "Philipp Oberdiek", email = "git@oberdiek.net" }]
@@ -74,7 +74,7 @@ major_version_zero = false
 [tool.semantic_release]
 allow_zero_version = false
 build_command = """
-uv lock --upgrade-package bnn && git add uv.lock && uv build
+uv lock --upgrade-package bnn-pytorch && git add uv.lock && uv build
 """
 commit_message = "chore(release): {version}"
 tag_format = "v{version}"
