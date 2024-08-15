@@ -1,0 +1,129 @@
+import pytest
+import torch
+
+from bnn.distributions.posteriors import DiagonalNormal
+from bnn.distributions.priors import DiagonalNormal as PriorNormal
+from bnn.layers.conv_layers import (
+    BConv1d,
+    BConv2d,
+    BConvTranspose1d,
+    BConvTranspose2d,
+)
+from bnn.layers.core import BModule, _delete_prior_distribution, _set_mean_sampling
+from bnn.layers.linear_layers import BLinear
+
+
+def test_bmodule_kl_lifecycle_and_controls():
+    module = BModule()
+    child = BModule()
+    module.add_module("child", child)
+    module.kl_div = torch.tensor(2.0)
+    child.kl_div = torch.tensor(3.0)
+
+    assert module.get_kl_div().item() == 5.0
+    module.reset_kl_div()
+    assert module.kl_div.item() == 0.0
+    module.zero_kl_div()
+    assert module.get_kl_div().item() == 0.0
+
+    posterior = DiagonalNormal()
+    _set_mean_sampling(
+        posterior,
+        enable=True,
+        drop_unused_parameters=False,
+    )
+    assert posterior._mean_sampling is True
+
+    layer = BLinear(1, 1)
+    _delete_prior_distribution(layer)
+    assert layer.weight_prior is None
+    assert layer.bias_prior is None
+    assert layer.compute_kl_divergence is None
+
+
+def test_blinear_forward_kl_and_mean_sampling():
+    torch.manual_seed(1)
+    layer = BLinear(3, 2)
+    output = layer(torch.ones(4, 3))
+
+    assert output.shape == torch.Size([4, 2])
+    assert torch.isfinite(layer.get_kl_div())
+    assert "bias=True" in layer.extra_repr()
+
+    layer.mean_sampling()
+    mean_output = layer(torch.ones(4, 3))
+    assert torch.equal(mean_output, layer(torch.ones(4, 3)))
+
+    layer.eval()
+    previous_kl = layer.get_kl_div().clone()
+    layer(torch.ones(4, 3))
+    assert torch.equal(layer.get_kl_div(), previous_kl)
+
+
+def test_blinear_without_bias_and_custom_distributions():
+    layer = BLinear(
+        2,
+        1,
+        weight_prior=PriorNormal(0.0, 1.0),
+        weight_posterior=DiagonalNormal(
+            mean=torch.zeros(1, 2),
+            rho=torch.zeros(1, 2),
+        ),
+        bias=False,
+    )
+    output = layer(torch.ones(3, 2))
+
+    assert output.shape == torch.Size([3, 1])
+    assert layer.bias_prior is None
+    assert layer.bias_posterior is None
+    assert "bias=False" in layer.extra_repr()
+
+
+@pytest.mark.parametrize(
+    ("layer_type", "input_shape", "expected_spatial"),
+    [
+        (BConv1d, (2, 1, 5), (3,)),
+        (BConv2d, (2, 1, 5, 5), (3, 3)),
+        (BConvTranspose1d, (2, 1, 3), (5,)),
+        (BConvTranspose2d, (2, 1, 3, 3), (5, 5)),
+    ],
+)
+def test_convolution_layers_forward_and_kl(layer_type, input_shape, expected_spatial):
+    layer = layer_type(1, 2, kernel_size=3)
+    output = layer(torch.randn(input_shape))
+
+    assert output.shape[0] == input_shape[0]
+    assert output.shape[1] == 2
+    assert tuple(output.shape[2:]) == expected_spatial
+    assert torch.isfinite(layer.get_kl_div())
+
+    layer.eval()
+    previous_kl = layer.get_kl_div().clone()
+    layer(torch.randn(input_shape))
+    assert torch.equal(layer.get_kl_div(), previous_kl)
+    assert "bias=False" not in layer.extra_repr()
+
+
+def test_convolution_layers_without_bias_and_group_validation():
+    layer = BConv2d(1, 2, kernel_size=3, bias=False)
+    output = layer(torch.randn(2, 1, 5, 5))
+
+    assert output.shape == torch.Size([2, 2, 3, 3])
+    assert "bias=False" in layer.extra_repr()
+
+    with pytest.raises(ValueError, match="in_channels"):
+        BConv1d(3, 2, kernel_size=3, groups=2)
+    with pytest.raises(ValueError, match="out_channels"):
+        BConv1d(2, 3, kernel_size=3, groups=2)
+
+
+def test_bmodule_mean_sampling_and_drop_priors():
+    layer = BLinear(2, 1)
+    layer.mean_sampling()
+    assert layer.weight_posterior._mean_sampling is True
+    assert layer.bias_posterior._mean_sampling is True
+
+    layer.drop_priors()
+    assert layer.weight_prior is None
+    assert layer.bias_prior is None
+    assert layer.compute_kl_divergence is None

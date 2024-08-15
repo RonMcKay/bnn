@@ -2,8 +2,8 @@ import logging
 import math
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
+from torch import nn
 
 
 class VariationalDistribution(nn.Module):
@@ -65,7 +65,7 @@ class DiagonalNormal(VariationalDistribution):
             .pow(2)
             .div(-2.0)
             .exp()
-            .div((2 * math.pi).sqrt() * std_dev)
+            .div(math.sqrt(2 * math.pi) * std_dev)
         )
 
     def log_prob(self, sample):
@@ -99,12 +99,13 @@ class Uniform(VariationalDistribution):
             __name__[: __name__.rfind(".")] + "." + type(self).__name__
         )
         self.log = logging.getLogger(__name__)
-        self.lower_bound = nn.Parameter(self.lower_bound)
-        self.upper_bound = nn.Parameter(self.upper_bound)
+        self.lower_bound = nn.Parameter(lower_bound)
+        self.upper_bound = nn.Parameter(upper_bound)
 
     def sample(self):
         if self._mean_sampling:
-            sum(self.get_params()) * 0.5
+            lower_bound, upper_bound = self.get_params()
+            return (lower_bound + upper_bound) * 0.5
         else:
             lower_bound, upper_bound = self.get_params()
             return (
@@ -135,7 +136,7 @@ class Uniform(VariationalDistribution):
         mask = (under_lower_bound + over_upper_bound) > 0
         pdf = self.pdf(sample)
         log_prob = torch.zeros_like(pdf)
-        log_prob[1 - mask] = pdf[1 - mask].log()
+        log_prob[~mask] = pdf[~mask].log()
         if mask.sum() > 0:
             self.log.error(
                 "Encountered values outside of distribution. "

@@ -1,36 +1,97 @@
-[tool.poetry]
+[project]
 name = "bnn"
-version = "0.1.0"
+version = "1.0.0"
 description = "PyTorch Bayesian Neural Networks"
-authors = ["Philipp Oberdiek <git@oberdiek.net>"]
+authors = [{ name = "Philipp Oberdiek", email = "git@oberdiek.net" }]
 readme = "README.md"
-license = "MIT"
+license = { file = "LICENSE" }
+requires-python = ">=3.7"
+dependencies = [
+    "numpy",
+    "torch",
+    "typing-extensions>=4; python_version < '3.8'",
+]
 
-[tool.poetry.dependencies]
-python = "^3.7"
-torch = "*"
-numpy = "*"
+[project.optional-dependencies]
+examples = ["torchvision"]
 
-[tool.poetry.group.examples]
-optional = true
-
-[tool.poetry.group.examples.dependencies]
-torchvision = "*"
-
-[tool.poetry.dev-dependencies]
-black = "*"
-flake8 = "*"
-isort = "^5"
+[dependency-groups]
+dev = [
+    "commitizen",
+    "coverage[toml]",
+    "pre-commit",
+    "pytest",
+    "pytest-cov",
+    "ruff",
+]
+release = [
+    "python-semantic-release>=10.6,<11; python_version >= '3.9'",
+]
 
 [build-system]
-requires = ["poetry-core>=1.0.0"]
-build-backend = "poetry.core.masonry.api"
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
 
-[tool.black]
+[tool.hatch.build.targets.wheel]
+packages = ["bnn"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+[tool.ruff]
 line-length = 88
+target-version = "py37"
 
-[tool.isort]
-profile = "black"
-force_sort_within_sections = true
-line_length = 88
-known_third_party = "bnn"
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+ignore = ["E203", "E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["bnn"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+addopts = ["--strict-config", "--strict-markers"]
+testpaths = ["tests"]
+
+[tool.coverage.run]
+branch = false
+source = ["bnn"]
+omit = ["bnn/examples/*"]
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+
+[tool.commitizen]
+name = "cz_conventional_commits"
+version = "1.0.0"
+tag_format = "v$version"
+major_version_zero = false
+
+[tool.semantic_release]
+allow_zero_version = false
+build_command = """
+uv lock --upgrade-package bnn && git add uv.lock && uv build
+"""
+commit_message = "chore(release): {version}"
+tag_format = "v{version}"
+version_toml = [
+    "pyproject.toml:project.version",
+    "pyproject.toml:tool.commitizen.version",
+]
+version_variables = ["bnn/__init__.py:__version__"]
+
+[tool.semantic_release.branches.main]
+match = "main"
+prerelease = false
+
+[tool.semantic_release.changelog.default_templates]
+changelog_file = "CHANGELOG.md"
+
+[tool.semantic_release.remote]
+name = "origin"
+type = "github"
+token = { env = "GH_TOKEN" }

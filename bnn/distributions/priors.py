@@ -1,7 +1,7 @@
 import math
 
 import torch
-import torch.nn as nn
+from torch import nn
 
 
 class PriorDistribution(nn.Module):
@@ -38,9 +38,7 @@ class DiagonalNormal(PriorDistribution):
         return self.mean
 
     def extra_repr(self):
-        return "mean={}, std={}".format(
-            round(self.mean.item(), 5), round(self.std.item(), 5)
-        )
+        return f"mean={round(self.mean.item(), 5)}, std={round(self.std.item(), 5)}"
 
 
 class Laplace(PriorDistribution):

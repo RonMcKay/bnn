@@ -86,6 +86,7 @@ class BLinear(BModule):
                 setattr(self, d, dists[d])
 
     def extra_repr(self):
-        return "in_features={}, out_features={}, bias={}".format(
-            self.in_features, self.out_features, self.bias is not None
+        return (
+            f"in_features={self.in_features}, out_features={self.out_features}, "
+            f"bias={self.bias}"
         )

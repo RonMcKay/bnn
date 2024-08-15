@@ -1,7 +1,7 @@
 from functools import partial
 
 import torch
-import torch.nn as nn
+from torch import nn
 
 from bnn.distributions.posteriors import VariationalDistribution
 from bnn.distributions.priors import PriorDistribution
@@ -80,7 +80,7 @@ def _delete_prior_distribution(module: nn.Module):
     if isinstance(module, BModule):
         kl_compute_fn = getattr(module, "compute_kl_divergence", None)
         if kl_compute_fn is not None:
-            setattr(module, "compute_kl_divergence", None)
+            module.compute_kl_divergence = None
 
         for attr in dir(module):
             if attr.startswith("__"):
