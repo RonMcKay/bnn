@@ -56,10 +56,7 @@ class _BConvNd(BModule):
         self._init_default_distributions()
 
     def extra_repr(self):
-        s = (
-            "{in_channels}, {out_channels}, kernel_size={kernel_size}"
-            ", stride={stride}"
-        )
+        s = "{in_channels}, {out_channels}, kernel_size={kernel_size}, stride={stride}"
         if self.padding != (0,) * len(self.padding):
             s += ", padding={padding}"
         if self.dilation != (1,) * len(self.dilation):
@@ -68,7 +65,7 @@ class _BConvNd(BModule):
             s += ", output_padding={output_padding}"
         if self.groups != 1:
             s += ", groups={groups}"
-        if self.bias is None:
+        if not self.bias:
             s += ", bias=False"
 
         return s.format(**self.__dict__)
@@ -81,12 +78,12 @@ class _BConvNd(BModule):
                 mean=torch.Tensor(
                     self.out_channels if not self.transposed else self.in_channels,
                     self.in_channels if not self.transposed else self.out_channels,
-                    *self.kernel_size
+                    *self.kernel_size,
                 ).normal_(0, 0.1),
                 rho=torch.Tensor(
                     self.out_channels if not self.transposed else self.in_channels,
                     self.in_channels if not self.transposed else self.out_channels,
-                    *self.kernel_size
+                    *self.kernel_size,
                 ).normal_(-5, 0.1),
             ),
         }

@@ -1,7 +1,10 @@
-from typing import Literal
+try:
+    from typing import Literal
+except ImportError:
+    from typing_extensions import Literal
 
 import torch
-import torch.nn as nn
+from torch import nn
 
 from bnn.distributions.posteriors import DiagonalNormal, VariationalDistribution
 from bnn.distributions.priors import DiagonalNormal as PriorNormal
@@ -21,9 +24,8 @@ def batch_weight(
     if method == "uniform":
         return 1.0 / total_batches
     elif method == "blundell":
-        return 2 ** (len(total_batches) - (batch_idx + 1)) / (
-            2 ** len(total_batches) - 1
-        )
+        return 2 ** (total_batches - (batch_idx + 1)) / (2**total_batches - 1)
+    raise ValueError(f"Unknown batch weighting method: {method}")
 
 
 class Sequential(nn.Sequential, BModule):

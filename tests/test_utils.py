@@ -1,0 +1,131 @@
+import pytest
+import torch
+from torch import nn
+
+from bnn.distributions.posteriors import DiagonalNormal
+from bnn.distributions.priors import (
+    DiagonalNormal as PriorNormal,
+)
+from bnn.distributions.priors import (
+    GaussianMixture,
+)
+from bnn.layers.linear_layers import BLinear
+from bnn.utils import (
+    BayesNetTrainer,
+    BayesNetWrapper,
+    KLLoss,
+    Sequential,
+    entropy,
+    kldivergence,
+)
+
+
+def test_batch_weighting_and_kl_loss():
+    from bnn.utils.general import batch_weight
+
+    assert batch_weight(0, 4) == 0.25
+    assert batch_weight(0, 4, method="blundell") == pytest.approx(8 / 15)
+    assert batch_weight(3, 4, method="blundell") == pytest.approx(1 / 15)
+    with pytest.raises(ValueError):
+        batch_weight(0, 4, method="unknown")
+
+    outputs = torch.tensor(
+        [
+            [[2.0, 0.0], [0.0, 2.0]],
+            [[1.0, 1.0], [1.0, 1.0]],
+        ]
+    )
+    target = torch.tensor([0, 1])
+    loss = KLLoss()(outputs, target, torch.tensor(2.0), 0, 2)
+    assert loss.shape == torch.Size([])
+    assert torch.isfinite(loss)
+
+    regression_loss = KLLoss(
+        likelihood_cost=nn.MSELoss(reduction="sum"),
+        batch_weight_method="blundell",
+    )(
+        outputs=torch.ones(2, 2, 1),
+        target=torch.ones(2, 1),
+        kld=torch.tensor(3.0),
+        batch_idx=0,
+        total_batches=2,
+    )
+    assert regression_loss.item() == pytest.approx(3.0 * (2 / 3))
+
+
+def test_kldivergence_closed_form_and_generic_path():
+    prior = PriorNormal(mean=0.0, std=1.0)
+    posterior = DiagonalNormal(
+        mean=torch.tensor([0.0, 0.5]),
+        rho=torch.tensor([0.0, -1.0]),
+    )
+    sample = posterior.sample()
+    closed_form = kldivergence(prior, posterior, sample)
+    assert closed_form.shape == torch.Size([])
+    assert torch.isfinite(closed_form)
+
+    generic_prior = GaussianMixture(sigma1=0.1, sigma2=0.5, pi=0.75)
+    generic = kldivergence(generic_prior, posterior, sample)
+    assert generic.shape == torch.Size([])
+    assert torch.isfinite(generic)
+
+
+def test_entropy_sequential_and_wrapper():
+    probabilities = torch.tensor([[0.25, 0.75], [0.5, 0.5]])
+    values = entropy(probabilities, dim=1)
+    assert values.shape == torch.Size([2])
+    assert torch.all(values >= 0)
+
+    model = Sequential(BLinear(2, 2))
+    output = model(torch.ones(3, 2))
+    assert output.shape == torch.Size([3, 2])
+    assert torch.isfinite(model.get_kl_div())
+
+    wrapped = BayesNetWrapper(nn.Linear(2, 1))
+    assert wrapped(torch.ones(3, 2)).shape == torch.Size([3, 1])
+
+
+def test_trainer_rejects_unknown_task():
+    with pytest.raises(ValueError, match="Expected task"):
+        BayesNetTrainer(BLinear(2, 2), task="unknown")
+
+
+def test_classification_trainer_fit_predict_and_scheduler():
+    torch.manual_seed(2)
+    trainer = BayesNetTrainer(
+        BLinear(2, 2),
+        learning_rate=1e-3,
+        scheduling=True,
+        task="classification",
+    )
+    assert trainer.scheduler.gamma == pytest.approx(0.1)
+    x = torch.randn(4, 2)
+    y = torch.tensor([0, 1, 0, 1])
+
+    loss = trainer.fit(x, y, batch_idx=0, total_batches=1, samples=2)
+    assert isinstance(loss, float)
+    predictions = trainer.predict(x, samples=2)
+    assert tuple(predictions[0].shape) == (4, 2)
+    assert tuple(predictions[1].shape) == (4,)
+    assert tuple(predictions[2].shape) == (4,)
+
+    predictions_on_device = trainer.predict(x, samples=2, return_on_cpu=False)
+    assert predictions_on_device[0].device == x.device
+
+
+def test_regression_trainer_fit_predict_without_scheduling():
+    trainer = BayesNetTrainer(
+        BLinear(2, 1),
+        scheduling=False,
+        task="regression",
+        crit=KLLoss(likelihood_cost=nn.MSELoss(reduction="sum")),
+    )
+    assert trainer.scheduler.gamma == pytest.approx(1.0)
+    x = torch.randn(3, 2)
+    y = torch.randn(3, 1)
+
+    loss = trainer.fit(x, y, batch_idx=0, total_batches=1)
+    prediction, uncertainty = trainer.predict(x, samples=2)
+    assert isinstance(loss, float)
+    assert prediction.shape == torch.Size([3, 1])
+    assert uncertainty.shape == torch.Size([3, 1])

@@ -1,9 +1,8 @@
 import logging
 
 import torch
-from torch import optim
-import torch.nn as nn
 import torch.nn.functional as F
+from torch import nn, optim
 
 from bnn.layers.core import BModule
 
@@ -31,7 +30,7 @@ class BayesNetWrapper(BModule):
         return self.net.forward(*args, **kwargs)
 
 
-class BayesNetTrainer(object):
+class BayesNetTrainer:
     def __init__(
         self,
         net: BModule,

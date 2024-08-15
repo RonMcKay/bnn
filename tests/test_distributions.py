@@ -1,0 +1,146 @@
+import math
+
+import pytest
+import torch
+
+from bnn.distributions.posteriors import (
+    Bernoulli,
+    Beta,
+    DiagonalNormal,
+    Uniform,
+    VariationalDistribution,
+)
+from bnn.distributions.priors import (
+    DiagonalNormal as PriorNormal,
+)
+from bnn.distributions.priors import (
+    GaussianMixture,
+    Laplace,
+    PriorDistribution,
+)
+
+
+def test_variational_distribution_base_contract():
+    distribution = VariationalDistribution()
+
+    with pytest.raises(NotImplementedError):
+        distribution.sample()
+    with pytest.raises(NotImplementedError):
+        distribution.pdf(torch.tensor(0.0))
+    with pytest.raises(NotImplementedError):
+        distribution.log_prob(torch.tensor(0.0))
+    with pytest.raises(NotImplementedError):
+        distribution.mean_sampling(drop_unused_parameters=True)
+
+    distribution.mean_sampling(enable=False)
+    assert distribution._mean_sampling is False
+
+
+def test_diagonal_normal_sampling_and_density():
+    mean = torch.tensor([-0.5, 0.5])
+    posterior = DiagonalNormal(mean=mean, rho=torch.zeros(2))
+    std = posterior.get_std()
+
+    assert torch.equal(posterior.get_mean(), mean)
+    assert torch.all(std > 0)
+
+    sample = posterior.sample()
+    assert sample.shape == mean.shape
+    posterior.mean_sampling()
+    assert torch.equal(posterior.sample(), mean)
+
+    density = posterior.pdf(mean)
+    expected_density = 1 / (math.sqrt(2 * math.pi) * std)
+    assert torch.allclose(density, expected_density)
+    assert torch.allclose(posterior.log_prob(mean).exp(), density)
+
+    with pytest.raises(ValueError):
+        posterior.pdf(torch.zeros(3))
+    with pytest.raises(ValueError):
+        posterior.log_prob(torch.zeros(3))
+
+    posterior.mean_sampling(enable=False, drop_unused_parameters=True)
+    assert posterior.rho is None
+    assert torch.equal(posterior.get_std(), torch.ones_like(mean))
+
+
+def test_uniform_sampling_and_density_contract():
+    posterior = Uniform(
+        lower_bound=torch.tensor([0.0, -1.0]),
+        upper_bound=torch.tensor([1.0, 1.0]),
+    )
+
+    posterior.mean_sampling()
+    assert torch.equal(posterior.sample(), torch.tensor([0.5, 0.0]))
+
+    posterior.mean_sampling(enable=False)
+    sample = posterior.sample()
+    assert torch.all(sample >= posterior.lower_bound)
+    assert torch.all(sample <= posterior.upper_bound)
+
+    density = posterior.pdf(torch.tensor([0.5, 0.0]))
+    assert torch.allclose(density, torch.tensor([1.0, 0.5]))
+    assert torch.equal(posterior.pdf(torch.tensor([-2.0, 2.0])), torch.zeros(2))
+    assert torch.allclose(
+        posterior.log_prob(torch.tensor([0.5, 0.0])),
+        torch.tensor([0.0, math.log(0.5)]),
+    )
+
+    with pytest.raises(ValueError):
+        posterior.pdf(torch.zeros(3))
+    with pytest.raises(ValueError):
+        posterior.log_prob(torch.tensor([-2.0, 0.0]))
+
+    posterior._drop_unused_parameters()
+    assert posterior.get_params()[0] is posterior.lower_bound
+
+
+def test_incomplete_posterior_types_register_parameters():
+    bernoulli = Bernoulli(probs=torch.tensor(0.25))
+    beta = Beta(
+        concentration1=torch.tensor(1.0),
+        concentration2=torch.tensor(2.0),
+    )
+
+    assert torch.equal(bernoulli.probs.detach(), torch.tensor(0.25))
+    assert torch.equal(beta.concentration1.detach(), torch.tensor(1.0))
+    assert torch.equal(beta.concentration2.detach(), torch.tensor(2.0))
+
+
+def test_prior_distribution_base_contract():
+    with pytest.raises(NotImplementedError):
+        PriorDistribution().log_prob(torch.tensor(0.0))
+
+
+def test_prior_distributions_and_mixture():
+    prior = PriorNormal(mean=0.0, std=2.0)
+    tensor_prior = PriorNormal(
+        mean=torch.tensor([0.0, 1.0]),
+        std=torch.tensor([1.0, 2.0]),
+    )
+    sample = torch.tensor([0.0, 1.0])
+
+    assert prior.get_mean().dtype == torch.float32
+    assert prior.get_std().dtype == torch.float32
+    assert "mean=0.0" in prior.extra_repr()
+    assert prior.log_prob(torch.tensor(0.0)).shape == torch.Size([])
+    assert tensor_prior.log_prob(sample).shape == sample.shape
+
+    laplace = Laplace(mean=0.0, std=2.0)
+    tensor_laplace = Laplace(
+        mean=torch.tensor([0.0]),
+        std=torch.tensor([2.0]),
+    )
+    assert torch.isfinite(laplace.log_prob(torch.tensor([0.0]))).all()
+    assert tensor_laplace.log_prob(torch.tensor([0.0])).shape == torch.Size([1])
+
+    mixture = GaussianMixture(
+        sigma1=0.1,
+        sigma2=0.5,
+        pi=torch.tensor(0.75),
+        mu1=0.0,
+        mu2=1.0,
+    )
+    log_prob = mixture.log_prob(torch.tensor([0.0, 1.0]))
+    assert log_prob.shape == torch.Size([2])
+    assert torch.isfinite(log_prob).all()

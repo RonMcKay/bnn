@@ -1,4 +1,4 @@
-__version__ = "0.9.1"
+__version__ = "1.0.0"
 
 
 from .layers import (  # noqa: F401

@@ -1,7 +1,7 @@
 from typing import Tuple
 
 import torch
-import torch.nn as nn
+from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
 import bnn
@@ -104,7 +104,7 @@ def main():
 
         # Validation Phase
         for x, y in val_loader:
-            pred, ae, eu = net_wrapper.predict(x)
+            pred, _, _ = net_wrapper.predict(x)
             avg_val_acc += (pred.argmax(1) == y).float().mean().item()
         avg_val_acc /= len(val_loader)
 
