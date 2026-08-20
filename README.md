@@ -1,5 +1,7 @@
 <div align="center">
 
+[![CI](https://github.com/RonMcKay/bnn/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/RonMcKay/bnn/actions/workflows/ci.yml?query=branch%3Amain) [![Coverage](https://codecov.io/gh/RonMcKay/bnn/branch/main/graph/badge.svg)](https://codecov.io/gh/RonMcKay/bnn)
+
 [![](https://img.shields.io/badge/code%20style-ruff-d7ff64)](https://docs.astral.sh/ruff/) ![](https://img.shields.io/github/license/RonMcKay/bnn?label=license)
 
 </div>
@@ -40,6 +42,10 @@ make test
 ```
 
 This runs Ruff formatting/linting and the unit tests with a minimum 95% coverage requirement for the reusable `bnn` package. The `bnn/examples` modules are reviewed and smoke-tested separately, but are excluded from that coverage threshold.
+
+The coverage badge is provided by Codecov. Enable this repository in Codecov
+once, create a repository upload token, and add it as the GitHub Actions secret
+`CODECOV_TOKEN`. The CI workflow uses this secret to upload coverage reports.
 
 Check the fully Bayesian example against the current public APIs without running its full training loop with:
 

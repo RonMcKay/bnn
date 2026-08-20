@@ -21,6 +21,8 @@ jobs:
   unit-tests:
     name: unit-tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -52,6 +54,15 @@ jobs:
 
       - name: Run unit tests and coverage gate
         run: uv run pytest --cov=bnn --cov-report=term-missing --cov-report=xml
+
+      - name: Upload coverage to Codecov
+        if: github.event_name == 'push'
+        uses: codecov/codecov-action@v7
+        with:
+          files: ./coverage.xml
+          flags: unittests
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
 
       - name: Build distributions
         run: uv build
