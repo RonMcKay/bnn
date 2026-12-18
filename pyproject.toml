@@ -6,16 +6,24 @@ authors = [{ name = "Philipp Oberdiek", email = "git@oberdiek.net" }]
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
-dependencies = ["torch"]
+dependencies = ["torch>=2.0"]
 
 [dependency-groups]
-dev = [
-    "commitizen",
+# CI installs `test` against many torch versions and `lint` without torch, so keep
+# torch-independent tooling out of `test` and test tooling out of `lint`.
+test = [
     "coverage[toml]",
-    "pre-commit",
     "pytest",
     "pytest-cov",
+]
+lint = [
+    "commitizen",
     "ruff",
+]
+dev = [
+    { include-group = "test" },
+    { include-group = "lint" },
+    "pre-commit",
 ]
 release = [
     "python-semantic-release~=10.6",
