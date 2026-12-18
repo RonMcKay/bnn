@@ -1,0 +1,43 @@
+# Full compatibility matrix: every supported torch minor and Python version.
+# Too large for every PR, so it runs:
+#   - weekly, to catch new torch/Python releases without any repo change,
+#   - on PRs that change dependencies or CI itself,
+#   - on demand (Actions tab > Compatibility > Run workflow, any branch).
+# Release also runs it before anything is published.
+name: Compatibility
+
+on:
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: Matrix size
+        type: choice
+        options:
+          - full
+          - corners
+        default: full
+  pull_request:
+    branches:
+      - main
+      - dev
+    paths:
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/**
+      - .github/scripts/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compat-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: tests
+    uses: ./.github/workflows/tests.yml
+    with:
+      scope: ${{ inputs.scope || 'full' }}

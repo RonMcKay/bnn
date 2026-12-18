@@ -1,7 +1,15 @@
+# Continuous delivery for main. Runs after CI has passed on a push to main, so
+# lint and the corner tests are not repeated here. If semantic-release finds
+# releasable commits, the full compatibility matrix must pass before anything
+# is tagged or published.
 name: Release
 
 on:
-  push:
+  workflow_run:
+    workflows:
+      - CI
+    types:
+      - completed
     branches:
       - main
   workflow_dispatch:
@@ -14,73 +22,46 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  verify:
-    name: verify-release
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-
-      - name: Install UV
-        uses: astral-sh/setup-uv@v10.0.1
-        with:
-          version: "0.11.2"
-          enable-cache: true
-
-      - name: Install locked dependencies
-        run: uv sync --locked
-
-      - name: Check lockfile
-        run: uv lock --check
-
-      - name: Run required checks
-        run: |
-          uv run ruff format --check .
-          uv run ruff check .
-          uv run pytest --cov=bnn --cov-report=term-missing
-
   prepare:
     name: prepare-release
-    needs: verify
-    if: github.repository == 'RonMcKay/bnn' && github.ref == 'refs/heads/main'
+    # workflow_run: only a successful CI run for a push to main in this
+    # repository (a fork PR from a branch named "main" also matches the branch
+    # filter), and only if main has not moved on since; a newer push gets its
+    # own CI run and release attempt.
+    if: >-
+      github.repository == 'RonMcKay/bnn' && github.ref == 'refs/heads/main' && (
+        github.event_name == 'workflow_dispatch' || (
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_repository.full_name == github.repository &&
+          github.event.workflow_run.head_sha == github.sha
+        )
+      )
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Check out full history
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-
       - name: Install UV
         uses: astral-sh/setup-uv@v10.0.1
         with:
           version: "0.11.2"
+          python-version: "3.13"
           enable-cache: true
 
-      - name: Install locked release dependencies
-        run: uv sync --locked --all-groups
+      # semantic-release only; installing the project would pull CUDA torch.
+      - name: Install locked release tools
+        run: uv sync --locked --only-group release
 
       - name: Stamp candidate version and build distributions
         env:
           GH_TOKEN: "none"
         run: >-
-          uv run --group release semantic-release version
+          uv run --no-sync semantic-release version
           --no-changelog --no-commit --no-tag --no-push --no-vcs-release
-
-      - name: Verify candidate with tests and coverage
-        run: |
-          uv run ruff format --check .
-          uv run ruff check .
-          uv run pytest --cov=bnn --cov-report=term-missing
 
       - name: Detect release artifacts
         id: release_status
@@ -91,6 +72,10 @@ jobs:
           else
             echo "released=false" >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Test the candidate wheel
+        if: steps.release_status.outputs.released == 'true'
+        run: .github/scripts/smoke_test_wheel.sh dist/*.whl
 
       - name: Upload candidate distributions
         if: steps.release_status.outputs.released == 'true'
@@ -111,11 +96,22 @@ jobs:
     outputs:
       released: ${{ steps.release_status.outputs.released }}
 
+  compatibility:
+    name: compatibility
+    needs: prepare
+    if: needs.prepare.outputs.released == 'true'
+    uses: ./.github/workflows/tests.yml
+    with:
+      scope: full
+
   release:
     name: semantic-release
-    needs: prepare
+    needs:
+      - prepare
+      - compatibility
     if: github.repository == 'RonMcKay/bnn' && github.ref == 'refs/heads/main' && needs.prepare.outputs.released == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:
@@ -125,19 +121,15 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.RELEASE_TOKEN }}
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-
       - name: Install UV
         uses: astral-sh/setup-uv@v10.0.1
         with:
           version: "0.11.2"
+          python-version: "3.13"
           enable-cache: true
 
-      - name: Install locked release dependencies
-        run: uv sync --locked --all-groups
+      - name: Install locked release tools
+        run: uv sync --locked --only-group release
 
       - name: Download candidate lockfile
         uses: actions/download-artifact@v8
@@ -151,7 +143,7 @@ jobs:
       - name: Create version commit, tag, and GitHub release
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-        run: uv run --no-sync --group release semantic-release version --skip-build
+        run: uv run --no-sync semantic-release version --skip-build
 
   publish:
     name: publish-to-pypi
@@ -160,6 +152,7 @@ jobs:
       - release
     if: github.repository == 'RonMcKay/bnn' && github.ref == 'refs/heads/main' && needs.prepare.outputs.released == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: pypi
       url: https://pypi.org/project/bnn-pytorch/

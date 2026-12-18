@@ -18,92 +18,90 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  unit-tests:
-    name: unit-tests
+  lint:
+    name: lint
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    timeout-minutes: 10
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
+      - name: Install UV
+        uses: astral-sh/setup-uv@v10.0.1
         with:
-          python-version: "3.11"
+          version: "0.11.2"
+          python-version: "3.13"
+          enable-cache: true
+
+      - name: Check lockfile
+        run: uv lock --check
+
+      # Only Ruff and Commitizen: no torch, so this job finishes in seconds.
+      - name: Install locked lint tools
+        run: uv sync --locked --only-group lint
+
+      - name: Run Ruff formatter check
+        run: uv run --no-sync ruff format --check .
+
+      - name: Run Ruff lint
+        run: uv run --no-sync ruff check .
+
+      - name: Validate commit messages
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: uv run --no-sync cz check --rev-range "${BASE_SHA}..${HEAD_SHA}"
+
+  tests:
+    name: tests
+    uses: ./.github/workflows/tests.yml
+    with:
+      scope: corners
+    secrets:
+      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  package:
+    name: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
 
       - name: Install UV
         uses: astral-sh/setup-uv@v10.0.1
         with:
           version: "0.11.2"
-          enable-cache: true
-
-      - name: Install locked dependencies
-        run: uv sync --locked
-
-      - name: Check lockfile
-        run: uv lock --check
-
-      - name: Run Ruff formatter check
-        run: uv run ruff format --check .
-
-      - name: Run Ruff lint
-        run: uv run ruff check .
-
-      - name: Run unit tests and coverage gate
-        run: uv run pytest --cov=bnn --cov-report=term-missing --cov-report=xml
-
-      - name: Upload coverage to Codecov
-        if: github.event_name == 'push'
-        uses: codecov/codecov-action@v7
-        with:
-          files: ./coverage.xml
-          flags: unittests
-          token: ${{ secrets.CODECOV_TOKEN }}
-          fail_ci_if_error: false
+          enable-cache: false
 
       - name: Build distributions
         run: uv build
 
-      - name: Check package version
-        run: >-
-          uv run python -c
-          "import bnn; from importlib.metadata import version;
-          assert bnn.__version__ == version('bnn-pytorch'),
-          (bnn.__version__, version('bnn-pytorch'))"
+      - name: Test the built wheel
+        run: .github/scripts/smoke_test_wheel.sh dist/*.whl
 
-  conventional-commits:
-    name: conventional-commits
-    if: github.event_name == 'pull_request'
+  # One stable check name for branch protection, independent of the matrix
+  # job names (which change whenever a new torch or Python is released).
+  ci-passed:
+    name: ci-passed
+    if: always()
+    needs:
+      - lint
+      - tests
+      - package
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-
-      - name: Install UV
-        uses: astral-sh/setup-uv@v10.0.1
-        with:
-          version: "0.11.2"
-          enable-cache: true
-
-      - name: Install locked dependencies
-        run: uv sync --locked
-
-      - name: Check lockfile
-        run: uv lock --check
-
-      - name: Validate commit messages
-        shell: bash
+      - name: Check required jobs
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: uv run cz check --rev-range "${BASE_SHA}..${HEAD_SHA}"
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then
+              exit 1
+            fi
+          done

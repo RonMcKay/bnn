@@ -53,4 +53,25 @@ Check the fully Bayesian example against the current public APIs without running
 make example-smoke
 ```
 
+## Supported versions and CI
+
+`bnn-pytorch` supports Python 3.11+ and torch 2.0+. Both lower bounds come from
+`pyproject.toml`, and CI derives its test matrix from them and from the torch
+releases on PyPI, so new torch and Python releases are picked up automatically.
+All test jobs use CPU-only torch wheels.
+
+| When | What runs |
+| --- | --- |
+| Every PR and push | Ruff, lockfile and commit-message checks; tests on the two edges of the support window (oldest Python + oldest torch, newest Python + newest torch); the built wheel is installed and tested |
+| Weekly, on demand, and on PRs that touch `pyproject.toml`, `uv.lock` or CI | Full matrix: every torch minor, every Python, macOS and Windows, and torch nightly (allowed to fail) |
+| Push to `main` | After CI passes, semantic-release checks for a release; if there is one, the full matrix has to pass before it is tagged and published to PyPI |
+
+To reproduce a single CI job locally, for example the oldest supported combination:
+
+```
+make test-compat PYTHON=3.11 TORCH=2.0
+```
+
+`make test-matrix` prints the jobs of the full matrix.
+
 Please make all your pull requests against `main`.
