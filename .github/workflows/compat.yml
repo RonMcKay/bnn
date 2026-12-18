@@ -1,9 +1,13 @@
 # Full compatibility matrix: every supported torch minor and Python version.
-# Too large for every PR, so it runs:
+# Too large to run automatically on every push, so it runs:
 #   - weekly, to catch new torch/Python releases without any repo change,
-#   - on PRs that change dependencies or CI itself,
-#   - on demand (Actions tab > Compatibility > Run workflow, any branch).
+#   - on demand (Actions tab > Compatibility > Run workflow, pick the branch).
 # Release also runs it before anything is published.
+#
+# PRs that change dependencies or CI get a "full-matrix" commit status from CI
+# that stays pending until a manual full run here succeeds on the PR's head
+# commit (see .github/scripts/full_matrix_gate.sh). Run it once the PR is
+# otherwise ready; every new push needs a new run.
 name: Compatibility
 
 on:
@@ -12,21 +16,12 @@ on:
   workflow_dispatch:
     inputs:
       scope:
-        description: Matrix size
+        description: Matrix size (only "full" satisfies the PR check)
         type: choice
         options:
           - full
           - corners
         default: full
-  pull_request:
-    branches:
-      - main
-      - dev
-    paths:
-      - pyproject.toml
-      - uv.lock
-      - .github/workflows/**
-      - .github/scripts/**
 
 permissions:
   contents: read
@@ -35,9 +30,56 @@ concurrency:
   group: compat-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Manual full runs report to the PR's "full-matrix" status.
+  REPORT_STATUS: ${{ github.event_name == 'workflow_dispatch' && inputs.scope == 'full' }}
+
 jobs:
+  start:
+    name: mark-running
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Set full-matrix status to pending
+        if: env.REPORT_STATUS == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: >-
+          gh api --silent "repos/${{ github.repository }}/statuses/${{ github.sha }}"
+          -f state=pending -f context=full-matrix
+          -f description="Full matrix running" -f target_url="$RUN_URL"
+
   tests:
     name: tests
+    needs: start
     uses: ./.github/workflows/tests.yml
     with:
       scope: ${{ inputs.scope || 'full' }}
+
+  report:
+    name: report-status
+    needs: tests
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Set full-matrix status from the result
+        if: env.REPORT_STATUS == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.tests.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$RESULT" = success ]; then
+            state=success description="Full matrix passed"
+          else
+            state=failure description="Full matrix: $RESULT"
+          fi
+          gh api --silent "repos/${{ github.repository }}/statuses/${{ github.sha }}" \
+            -f state="$state" -f context=full-matrix \
+            -f description="$description" -f target_url="$RUN_URL"

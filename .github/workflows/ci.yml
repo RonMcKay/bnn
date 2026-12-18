@@ -63,6 +63,31 @@ jobs:
     secrets:
       CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
+  # Sets the "full-matrix" status: "not needed" for most PRs, pending for PRs
+  # that change dependencies or CI until the manual Compatibility run passes.
+  full-matrix-gate:
+    name: full-matrix-gate
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Decide whether a full-matrix run is needed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BRANCH: ${{ github.head_ref }}
+        run: .github/scripts/full_matrix_gate.sh
+
   package:
     name: package
     runs-on: ubuntu-latest
