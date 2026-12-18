@@ -1,165 +1,200 @@
+# Manual release of one chosen commit on main.
+#
+# Actions > Release > Run workflow, then enter the commit (default: main).
+# The version comes from the conventional commits since the last v* tag,
+# unless an increment is forced. A release only adds the tag vX.Y.Z to that
+# commit: nothing is committed to main, so newer commits on main do not matter.
+#
+# Steps: validate the commit -> lint -> build and test the wheel -> full
+# compatibility matrix -> push tag + GitHub release -> publish to PyPI.
+# With dry-run, everything up to (not including) the tag runs. The version is
+# shown as a notice on the run page within seconds, so a dry run is also the
+# quick way to preview the next version (cancel it once you have seen it).
 name: Release
 
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit SHA (or branch) on main to release
+        type: string
+        default: main
+      increment:
+        description: Version bump (auto = from conventional commits)
+        type: choice
+        options:
+          - auto
+          - patch
+          - minor
+          - major
+        default: auto
+      dry-run:
+        description: Run all checks and build, but do not tag or publish
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-main
+  group: release
   cancel-in-progress: false
 
 jobs:
-  verify:
-    name: verify-release
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-
-      - name: Install UV
-        uses: astral-sh/setup-uv@v10.0.1
-        with:
-          version: "0.11.2"
-          enable-cache: true
-
-      - name: Install locked dependencies
-        run: uv sync --locked
-
-      - name: Check lockfile
-        run: uv lock --check
-
-      - name: Run required checks
-        run: |
-          uv run ruff format --check .
-          uv run ruff check .
-          uv run pytest --cov=bnn --cov-report=term-missing
-
   prepare:
     name: prepare-release
-    needs: verify
+    # Only the release workflow as defined on main may release.
     if: github.repository == 'RonMcKay/bnn' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      sha: ${{ steps.plan.outputs.sha }}
+      tag: ${{ steps.plan.outputs.tag }}
+      version: ${{ steps.plan.outputs.version }}
     steps:
-      - name: Check out full history
+      - name: Check out the commit to release
         uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref }}
           fetch-depth: 0
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
 
       - name: Install UV
         uses: astral-sh/setup-uv@v10.0.1
         with:
-          version: "0.11.2"
+          version: "0.11.32"
+          python-version: "3.13"
           enable-cache: true
 
-      - name: Install locked release dependencies
-        run: uv sync --locked --all-groups
+      - name: Install locked lint and release tools
+        run: uv sync --locked --only-group lint
 
-      - name: Stamp candidate version and build distributions
+      - name: Validate commit and determine version
+        id: plan
         env:
-          GH_TOKEN: "none"
-        run: >-
-          uv run --group release semantic-release version
-          --no-changelog --no-commit --no-tag --no-push --no-vcs-release
+          INCREMENT: ${{ inputs.increment }}
+        run: .github/scripts/plan_release.sh "$INCREMENT"
 
-      - name: Verify candidate with tests and coverage
+      # Local only: lets hatch-vcs stamp the version and commitizen write the
+      # notes. The release job pushes the tag once everything has passed.
+      - name: Tag locally
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: git tag "$TAG"
+
+      - name: Write release notes
+        env:
+          TAG: ${{ steps.plan.outputs.tag }}
+          SHA: ${{ steps.plan.outputs.sha }}
+          PREVIOUS: ${{ steps.plan.outputs.previous }}
         run: |
-          uv run ruff format --check .
-          uv run ruff check .
-          uv run pytest --cov=bnn --cov-report=term-missing
+          echo "::notice title=Release plan::$TAG from $SHA (previous: ${PREVIOUS:-none}, dry run: ${{ inputs.dry-run }})"
+          uv run --no-sync cz changelog --dry-run "$TAG" > release-notes.md
+          {
+            echo "### Release plan"
+            echo
+            echo "- Version: \`$TAG\` (previous: \`${PREVIOUS:-none}\`)"
+            echo "- Commit: \`$SHA\`"
+            echo "- Dry run: \`${{ inputs.dry-run }}\`"
+            echo
+            cat release-notes.md
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Detect release artifacts
-        id: release_status
-        shell: bash
+      - name: Run Ruff formatter check
+        run: uv run --no-sync ruff format --check .
+
+      - name: Run Ruff lint
+        run: uv run --no-sync ruff check .
+
+      - name: Build distributions
+        run: uv build
+
+      - name: Check distribution version
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
         run: |
-          if compgen -G "dist/*" > /dev/null; then
-            echo "released=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "released=false" >> "$GITHUB_OUTPUT"
-          fi
+          ls dist
+          test -f "dist/bnn_pytorch-${VERSION}-py3-none-any.whl"
+          test -f "dist/bnn_pytorch-${VERSION}.tar.gz"
 
-      - name: Upload candidate distributions
-        if: steps.release_status.outputs.released == 'true'
+      - name: Test the built wheel
+        run: .github/scripts/smoke_test_wheel.sh dist/*.whl
+
+      - name: Upload distributions
         uses: actions/upload-artifact@v7
         with:
           name: distributions
           path: dist/*
           if-no-files-found: error
 
-      - name: Upload candidate lockfile
-        if: steps.release_status.outputs.released == 'true'
+      - name: Upload release notes
         uses: actions/upload-artifact@v7
         with:
-          name: release-lock
-          path: uv.lock
+          name: release-notes
+          path: release-notes.md
           if-no-files-found: error
 
-    outputs:
-      released: ${{ steps.release_status.outputs.released }}
+  compatibility:
+    name: compatibility
+    needs: prepare
+    uses: ./.github/workflows/tests.yml
+    with:
+      scope: full
+      ref: ${{ needs.prepare.outputs.sha }}
 
   release:
-    name: semantic-release
-    needs: prepare
-    if: github.repository == 'RonMcKay/bnn' && github.ref == 'refs/heads/main' && needs.prepare.outputs.released == 'true'
+    name: tag-and-github-release
+    needs:
+      - prepare
+      - compatibility
+    if: ${{ !inputs.dry-run }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - name: Check out full history
+      # RELEASE_TOKEN belongs to an actor that may bypass the v* tag ruleset.
+      - name: Check out the release commit
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          ref: ${{ needs.prepare.outputs.sha }}
           token: ${{ secrets.RELEASE_TOKEN }}
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-
-      - name: Install UV
-        uses: astral-sh/setup-uv@v10.0.1
-        with:
-          version: "0.11.2"
-          enable-cache: true
-
-      - name: Install locked release dependencies
-        run: uv sync --locked --all-groups
-
-      - name: Download candidate lockfile
+      - name: Download release notes
         uses: actions/download-artifact@v8
         with:
-          name: release-lock
-          path: .
+          name: release-notes
 
-      - name: Stage candidate lockfile
-        run: git add uv.lock
+      - name: Download distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: distributions
+          path: dist
 
-      - name: Create version commit, tag, and GitHub release
+      - name: Push tag
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}
-        run: uv run --no-sync --group release semantic-release version --skip-build
+          TAG: ${{ needs.prepare.outputs.tag }}
+          SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag --annotate "$TAG" --message "Release $TAG" "$SHA"
+          git push origin "refs/tags/$TAG"
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: >-
+          gh release create "$TAG" dist/*
+          --verify-tag --title "$TAG" --notes-file release-notes.md
 
   publish:
     name: publish-to-pypi
     needs:
       - prepare
       - release
-    if: github.repository == 'RonMcKay/bnn' && github.ref == 'refs/heads/main' && needs.prepare.outputs.released == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     environment:
       name: pypi
       url: https://pypi.org/project/bnn-pytorch/

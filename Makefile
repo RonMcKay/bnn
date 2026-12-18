@@ -1,5 +1,5 @@
 .PHONY: all setup install pre-commit test test-unit lint format format-check \
-	lock-check build example-smoke clean
+	lock-check build example-smoke test-compat test-matrix wheel-smoke next-version clean
 
 all: test
 
@@ -39,7 +39,31 @@ build:
 	uv build
 
 example-smoke:
-	uv run python -c "from bnn.examples.fully_bayesian import DummyDataset, FullyBayesianNeuralNetwork; from bnn.utils import BayesNetTrainer; from torch.utils.data import DataLoader; ds=DummyDataset(samples_per_class=1); net=FullyBayesianNeuralNetwork(); trainer=BayesNetTrainer(net=net, task='classification'); x,y=next(iter(DataLoader(ds,batch_size=3))); trainer.fit(x,y,batch_idx=1,total_batches=1,samples=1); pred,_,_=trainer.predict(x,samples=1); assert tuple(pred.shape) == (3, 3)"
+	uv run pytest tests/test_examples.py
+
+# Reproduce one CI matrix job in an isolated env, e.g.
+#   make test-compat PYTHON=3.11 TORCH=2.0
+#   make test-compat PYTHON=3.15 TORCH=nightly
+PYTHON ?= 3.11
+TORCH ?= latest
+COMPAT_VENV ?= .venv-compat
+
+test-compat:
+	.github/scripts/setup_torch_env.sh $(COMPAT_VENV) $(PYTHON) $(TORCH)
+	$(COMPAT_VENV)/bin/python -m pytest
+
+# Show which jobs CI would run (SCOPE=corners or SCOPE=full).
+SCOPE ?= full
+
+test-matrix:
+	python3 .github/scripts/test_matrix.py --scope $(SCOPE)
+
+# Version the current commit would be released as (see README, Releasing).
+next-version:
+	@uv run cz bump --get-next || true
+
+wheel-smoke: build
+	.github/scripts/smoke_test_wheel.sh dist/*.whl
 
 clean:
-	uv run python -c "import shutil; from pathlib import Path; [shutil.rmtree(path, ignore_errors=True) for path in (Path('build'), Path('dist'), Path('htmlcov'))]"
+	uv run python -c "import shutil; from pathlib import Path; [shutil.rmtree(path, ignore_errors=True) for path in (Path('build'), Path('dist'), Path('htmlcov'), Path('.venv-compat'))]"

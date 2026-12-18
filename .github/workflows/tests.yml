@@ -1,0 +1,88 @@
+# Reusable test workflow. Called by CI (scope: corners), Compatibility
+# (scope: full) and Release (scope: full, on the commit being released).
+name: Tests
+
+on:
+  workflow_call:
+    inputs:
+      scope:
+        description: "corners (oldest/newest edges) or full (whole support matrix)"
+        type: string
+        default: corners
+      ref:
+        description: "Commit to test (default: the commit that triggered the caller)"
+        type: string
+        default: ""
+    secrets:
+      CODECOV_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: plan-matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      # Same uv as the test jobs: it decides which Pythons count as released.
+      - name: Install UV
+        uses: astral-sh/setup-uv@v10.0.1
+        with:
+          version: "0.11.32"
+          enable-cache: false
+
+      - name: Compute matrix from pyproject.toml, PyPI and uv
+        id: matrix
+        env:
+          SCOPE: ${{ inputs.scope }}
+        run: python3 .github/scripts/test_matrix.py --scope "$SCOPE"
+
+  test:
+    name: ${{ matrix.name }}
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Install UV
+        uses: astral-sh/setup-uv@v10.0.1
+        with:
+          version: "0.11.32"
+          # Every job installs a different torch build; a shared cache would
+          # only churn the repository's cache quota.
+          enable-cache: false
+
+      - name: Install Python ${{ matrix.python }} and torch ${{ matrix.torch }} (CPU)
+        run: .github/scripts/setup_torch_env.sh .venv "${{ matrix.python }}" "${{ matrix.torch }}"
+
+      - name: Run unit tests and coverage gate
+        run: uv run --no-sync pytest --cov=bnn --cov-report=term-missing --cov-report=xml
+
+      - name: Upload coverage to Codecov
+        if: matrix.coverage && github.event_name == 'push'
+        uses: codecov/codecov-action@v7
+        with:
+          files: ./coverage.xml
+          flags: unittests
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false

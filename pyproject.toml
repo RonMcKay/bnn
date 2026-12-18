@@ -1,35 +1,49 @@
 [project]
 name = "bnn-pytorch"
-version = "1.0.0"
+# Set at build time from the git tag (v1.2.3 -> 1.2.3), see [tool.hatch.version].
+dynamic = ["version"]
 description = "PyTorch Bayesian Neural Networks"
 authors = [{ name = "Philipp Oberdiek", email = "git@oberdiek.net" }]
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.11"
-dependencies = ["torch"]
+dependencies = ["torch>=2.0"]
 
 [dependency-groups]
-dev = [
-    "commitizen",
+# CI installs `test` against many torch versions and `lint` without torch, so keep
+# torch-independent tooling out of `test` and test tooling out of `lint`.
+test = [
     "coverage[toml]",
-    "pre-commit",
     "pytest",
     "pytest-cov",
+]
+lint = [
+    "commitizen",
     "ruff",
 ]
-release = [
-    "python-semantic-release~=10.6",
+dev = [
+    { include-group = "test" },
+    { include-group = "lint" },
+    "pre-commit",
 ]
 
 [build-system]
-requires = ["hatchling>=1.27"]
+requires = ["hatchling>=1.27", "hatch-vcs>=0.5"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+source = "vcs"
+# Only used when building from a source tree without git history or PKG-INFO
+# (e.g. GitHub's "Download ZIP"); builds from the PyPI sdist keep the version.
+fallback-version = "0.0.0"
 
 [tool.hatch.build.targets.wheel]
 packages = ["bnn"]
 
 [tool.uv]
 default-groups = ["dev"]
+# Rebuild the editable install when commits or tags change the version.
+cache-keys = [{ file = "pyproject.toml" }, { git = { commit = true, tags = true } }]
 
 [tool.ruff]
 line-length = 88
@@ -60,31 +74,7 @@ show_missing = true
 
 [tool.commitizen]
 name = "cz_conventional_commits"
-version = "1.0.0"
+# Releases are git tags only; `cz bump --get-next` reads the last v* tag.
+version_provider = "scm"
 tag_format = "v$version"
 major_version_zero = false
-
-[tool.semantic_release]
-allow_zero_version = false
-build_command = """
-uv lock --upgrade-package bnn-pytorch && git add uv.lock && uv build
-"""
-commit_message = "chore(release): {version}"
-tag_format = "v{version}"
-version_toml = [
-    "pyproject.toml:project.version",
-    "pyproject.toml:tool.commitizen.version",
-]
-version_variables = ["bnn/__init__.py:__version__"]
-
-[tool.semantic_release.branches.main]
-match = "main"
-prerelease = false
-
-[tool.semantic_release.changelog.default_templates]
-changelog_file = "CHANGELOG.md"
-
-[tool.semantic_release.remote]
-name = "origin"
-type = "github"
-token = { env = "GH_TOKEN" }
