@@ -63,7 +63,7 @@ All test jobs use CPU-only torch wheels.
 | When | What runs |
 | --- | --- |
 | Every PR and push | Ruff, lockfile and commit-message checks; tests on the two edges of the support window (oldest Python + oldest torch, newest Python + newest torch); the built wheel is installed and tested |
-| Weekly, on demand, and on PRs that touch `pyproject.toml`, `uv.lock` or CI | Full matrix: every torch minor, every Python, macOS and Windows, and torch nightly (allowed to fail) |
+| Weekly, on demand, and on PRs that touch `pyproject.toml`, `uv.lock` or CI | Full matrix: every torch minor, every released Python, macOS and Windows; torch nightly and not-yet-released Pythons run too but are allowed to fail |
 | Manual release (see below) | Lint, wheel test and the full matrix on the chosen commit, then tag, GitHub release and PyPI upload |
 
 To reproduce a single CI job locally, for example the oldest supported combination:

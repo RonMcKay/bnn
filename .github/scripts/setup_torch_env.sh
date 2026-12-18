@@ -34,14 +34,18 @@ case "$torch" in
 esac
 
 uv venv --quiet --clear --python "$python" "$venv"
+venv=$(cd "$venv" && pwd)
 
 constraints="$venv/test-constraints.txt"
 uv export --project "$repo" --locked --only-group test \
     --no-hashes --no-emit-project --no-header --quiet --output-file "$constraints"
 
-uv pip install --python "$venv" \
+# Run from the repo so `--group test` reads its pyproject.toml. Passing the path
+# as `--group <path>:test` breaks on Windows, where Git Bash only translates
+# arguments that are plain paths.
+uv --directory "$repo" pip install --python "$venv" \
     --constraint "$constraints" \
-    --group "$repo/pyproject.toml:test" \
+    --group test \
     --torch-backend cpu "$torch_spec" \
     "${targets[@]}"
 

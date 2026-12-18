@@ -33,7 +33,14 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
-      - name: Compute matrix from pyproject.toml and PyPI
+      # Same uv as the test jobs: it decides which Pythons count as released.
+      - name: Install UV
+        uses: astral-sh/setup-uv@v10.0.1
+        with:
+          version: "0.11.32"
+          enable-cache: false
+
+      - name: Compute matrix from pyproject.toml, PyPI and uv
         id: matrix
         env:
           SCOPE: ${{ inputs.scope }}
@@ -60,7 +67,7 @@ jobs:
       - name: Install UV
         uses: astral-sh/setup-uv@v10.0.1
         with:
-          version: "0.11.2"
+          version: "0.11.32"
           # Every job installs a different torch build; a shared cache would
           # only churn the repository's cache quota.
           enable-cache: false

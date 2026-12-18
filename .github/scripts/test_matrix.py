@@ -7,6 +7,9 @@ The matrix is derived from two sources, so it never has to be edited by hand:
   lowest supported torch (the ``torch>=X.Y`` dependency).
 * PyPI: which torch minor releases exist and which CPython versions each one
   ships wheels for.
+* uv: which CPython versions have a final release. torch often ships wheels
+  for a Python that is still in alpha/beta; such a Python only gets a
+  non-blocking job until it is released.
 
 Scopes:
 
@@ -16,11 +19,12 @@ Scopes:
 ``full``
     ``corners`` plus every torch minor on the oldest Python, every Python on
     the newest torch, macOS and Windows on the newest versions, and torch
-    nightly as a non-blocking early warning. Runs weekly, on demand, on PRs
-    that change dependencies or CI, and before every release.
+    nightly and pre-release Pythons as non-blocking early warnings. Runs
+    weekly, on demand, on PRs that change dependencies or CI, and before every
+    release.
 
-Only the standard library is used, so the script runs on any Python >= 3.11
-without installing anything.
+Only the standard library and the ``uv`` executable are used, so the script
+runs on any Python >= 3.11 without installing anything.
 """
 
 from __future__ import annotations
@@ -29,6 +33,7 @@ import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 import tomllib
 import urllib.request
@@ -102,6 +107,22 @@ def torch_wheels() -> dict[Version, set[Version]]:
     return support
 
 
+def released_pythons() -> set[Version]:
+    """CPython minors that uv can install as a final (not pre-release) build."""
+    result = subprocess.run(
+        ["uv", "python", "list", "--only-downloads", "--output-format", "json"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return {
+        parse_version(item["version"])
+        for item in json.loads(result.stdout)
+        if item["implementation"] == "cpython"
+        and re.fullmatch(r"\d+\.\d+\.\d+", item["version"])
+    }
+
+
 def entry(
     python: Version,
     torch: Version | str,
@@ -109,16 +130,18 @@ def entry(
     *,
     coverage: bool = False,
     experimental: bool = False,
+    prerelease: bool = False,
 ) -> dict:
     torch_label = torch if isinstance(torch, str) else fmt(torch)
     os_label = os_name.removesuffix("-latest")
+    python_label = fmt(python) + (" (pre-release)" if prerelease else "")
     return {
-        "name": f"py{fmt(python)} / torch {torch_label} / {os_label}",
+        "name": f"py{python_label} / torch {torch_label} / {os_label}",
         "python": fmt(python),
         "torch": torch_label,
         "os": os_name,
         "coverage": coverage,
-        "experimental": experimental,
+        "experimental": experimental or prerelease,
     }
 
 
@@ -127,13 +150,14 @@ def build_matrix(
     python_floor: Version,
     torch_floor: Version,
     support: dict[Version, set[Version]],
+    released: set[Version],
 ) -> list[dict]:
     minors = sorted(minor for minor in support if minor >= torch_floor)
     if not minors or minors[0] != torch_floor:
         sys.exit(f"torch {fmt(torch_floor)} has no wheels on PyPI")
 
     def pythons_for(minor: Version) -> list[Version]:
-        return sorted(p for p in support[minor] if p >= python_floor)
+        return sorted(p for p in support[minor] if p >= python_floor and p in released)
 
     if python_floor not in support[torch_floor]:
         sys.exit(
@@ -153,6 +177,9 @@ def build_matrix(
         entries += [entry(pythons_for(minor)[0], minor) for minor in minors]
         # Every Python on the newest torch.
         entries += [entry(python, newest_torch) for python in pythons_for(newest_torch)]
+        # Pythons that torch already supports but that are not released yet.
+        upcoming = sorted(p for p in support[newest_torch] if p > newest_python)
+        entries += [entry(p, newest_torch, prerelease=True) for p in upcoming]
         # Other operating systems only on the newest versions.
         entries += [entry(newest_python, newest_torch, os) for os in EXTRA_OSES]
         # Early warning for upcoming torch releases; allowed to fail.
@@ -188,7 +215,9 @@ def main() -> None:
     args = parser.parse_args()
 
     python_floor, torch_floor = read_floors(ROOT / "pyproject.toml")
-    matrix = build_matrix(args.scope, python_floor, torch_floor, torch_wheels())
+    matrix = build_matrix(
+        args.scope, python_floor, torch_floor, torch_wheels(), released_pythons()
+    )
 
     print(summary(matrix))
     if output := os.environ.get("GITHUB_OUTPUT"):
