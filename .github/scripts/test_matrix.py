@@ -18,10 +18,14 @@ Scopes:
     and newest Python with the newest torch. Runs on every PR and push.
 ``full``
     ``corners`` plus every torch minor on the oldest Python, every Python on
-    the newest torch, macOS and Windows on the newest versions, and torch
-    nightly and pre-release Pythons as non-blocking early warnings. Runs
-    weekly, on demand, on PRs that change dependencies or CI, and before every
-    release.
+    the newest torch, and Windows on the newest versions. Runs weekly, on
+    demand, on PRs that change dependencies or CI, and before every release.
+``experimental``
+    Early warnings that are allowed to fail: torch nightly, Pythons that torch
+    supports but that are not released yet, and macOS (its hosted runners are
+    often short on capacity, so a job may never start). Runs alongside every
+    Compatibility run of ``full``, as a separate job, so it can never block a
+    PR or a release.
 
 Only the standard library and the ``uv`` executable are used, so the script
 runs on any Python >= 3.11 without installing anything.
@@ -42,7 +46,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PYPI_URL = "https://pypi.org/pypi/torch/json"
 LINUX = "ubuntu-latest"
-EXTRA_OSES = ("macos-latest", "windows-latest")
+# Required on the newest versions.
+EXTRA_OSES = ("windows-latest",)
+# Allowed to fail on the newest versions (scope "experimental").
+EXPERIMENTAL_OSES = ("macos-latest",)
 
 Version = tuple[int, int]
 
@@ -168,6 +175,19 @@ def build_matrix(
     newest_torch = minors[-1]
     newest_python = pythons_for(newest_torch)[-1]
 
+    if scope == "experimental":
+        # Pythons that torch already supports but that are not released yet.
+        upcoming = sorted(p for p in support[newest_torch] if p > newest_python)
+        entries = [entry(p, newest_torch, prerelease=True) for p in upcoming]
+        # Operating systems whose runners may not be available.
+        entries += [
+            entry(newest_python, newest_torch, os, experimental=True)
+            for os in EXPERIMENTAL_OSES
+        ]
+        # Upcoming torch releases.
+        entries.append(entry(newest_python, "nightly", experimental=True))
+        return entries
+
     entries = [
         entry(python_floor, torch_floor),
         entry(newest_python, newest_torch, coverage=True),
@@ -177,13 +197,8 @@ def build_matrix(
         entries += [entry(pythons_for(minor)[0], minor) for minor in minors]
         # Every Python on the newest torch.
         entries += [entry(python, newest_torch) for python in pythons_for(newest_torch)]
-        # Pythons that torch already supports but that are not released yet.
-        upcoming = sorted(p for p in support[newest_torch] if p > newest_python)
-        entries += [entry(p, newest_torch, prerelease=True) for p in upcoming]
         # Other operating systems only on the newest versions.
         entries += [entry(newest_python, newest_torch, os) for os in EXTRA_OSES]
-        # Early warning for upcoming torch releases; allowed to fail.
-        entries.append(entry(newest_python, "nightly", experimental=True))
 
     unique: dict[tuple, dict] = {}
     for item in entries:
@@ -211,7 +226,9 @@ def summary(matrix: list[dict]) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--scope", choices=("corners", "full"), default="corners")
+    parser.add_argument(
+        "--scope", choices=("corners", "full", "experimental"), default="corners"
+    )
     args = parser.parse_args()
 
     python_floor, torch_floor = read_floors(ROOT / "pyproject.toml")

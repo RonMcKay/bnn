@@ -1,12 +1,13 @@
 # Reusable test workflow. Called by CI (scope: corners), Compatibility
-# (scope: full) and Release (scope: full, on the commit being released).
+# (scope: full, plus experimental as a separate job) and Release (scope: full,
+# on the commit being released).
 name: Tests
 
 on:
   workflow_call:
     inputs:
       scope:
-        description: "corners (oldest/newest edges) or full (whole support matrix)"
+        description: "corners (oldest/newest edges), full (whole support matrix) or experimental (allowed-to-fail early warnings)"
         type: string
         default: corners
       ref:
