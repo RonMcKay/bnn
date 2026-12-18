@@ -1,5 +1,5 @@
 .PHONY: all setup install pre-commit test test-unit lint format format-check \
-	lock-check build example-smoke test-compat test-matrix wheel-smoke clean
+	lock-check build example-smoke test-compat test-matrix wheel-smoke next-version clean
 
 all: test
 
@@ -57,6 +57,10 @@ SCOPE ?= full
 
 test-matrix:
 	python3 .github/scripts/test_matrix.py --scope $(SCOPE)
+
+# Version the current commit would be released as (see README, Releasing).
+next-version:
+	@uv run cz bump --get-next || true
 
 wheel-smoke: build
 	.github/scripts/smoke_test_wheel.sh dist/*.whl

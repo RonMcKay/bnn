@@ -1,5 +1,5 @@
 # Reusable test workflow. Called by CI (scope: corners), Compatibility
-# (scope: full) and Release (scope: full, before publishing).
+# (scope: full) and Release (scope: full, on the commit being released).
 name: Tests
 
 on:
@@ -9,6 +9,10 @@ on:
         description: "corners (oldest/newest edges) or full (whole support matrix)"
         type: string
         default: corners
+      ref:
+        description: "Commit to test (default: the commit that triggered the caller)"
+        type: string
+        default: ""
     secrets:
       CODECOV_TOKEN:
         required: false
@@ -26,6 +30,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Compute matrix from pyproject.toml and PyPI
         id: matrix
@@ -48,6 +54,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Install UV
         uses: astral-sh/setup-uv@v10.0.1

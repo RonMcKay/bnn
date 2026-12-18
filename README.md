@@ -64,7 +64,7 @@ All test jobs use CPU-only torch wheels.
 | --- | --- |
 | Every PR and push | Ruff, lockfile and commit-message checks; tests on the two edges of the support window (oldest Python + oldest torch, newest Python + newest torch); the built wheel is installed and tested |
 | Weekly, on demand, and on PRs that touch `pyproject.toml`, `uv.lock` or CI | Full matrix: every torch minor, every Python, macOS and Windows, and torch nightly (allowed to fail) |
-| Push to `main` | After CI passes, semantic-release checks for a release; if there is one, the full matrix has to pass before it is tagged and published to PyPI |
+| Manual release (see below) | Lint, wheel test and the full matrix on the chosen commit, then tag, GitHub release and PyPI upload |
 
 To reproduce a single CI job locally, for example the oldest supported combination:
 
@@ -73,5 +73,29 @@ make test-compat PYTHON=3.11 TORCH=2.0
 ```
 
 `make test-matrix` prints the jobs of the full matrix.
+
+## Releasing
+
+Releases are manual and only add a git tag; nothing is committed to `main`.
+The package version is derived from the tag at build time (`v1.2.0` -> `1.2.0`),
+so `pyproject.toml` has no static version.
+
+1. Go to Actions -> Release -> Run workflow (on `main`).
+2. Enter the commit to release (default: the current `main`). It can be older
+   than `main`, as long as it is on `main` and newer than the last release.
+3. Leave the increment on `auto` to derive it from the conventional commits
+   since the last release (`feat` -> minor, `fix`/`perf` -> patch, breaking
+   change -> major), or force `patch`, `minor` or `major`.
+4. Optionally tick dry-run to run every check without tagging or publishing.
+
+To preview the next version, start a dry run: the version and release notes
+appear in the run summary after about 30 seconds, and you can cancel the run
+then. Locally, `make next-version` shows the version the current commit would
+get.
+
+Release notes are published on the GitHub release. The workflow pushes the tag
+with the `RELEASE_TOKEN` secret, so `v*` tags can be protected by a tag ruleset
+that only repository admins may bypass.
+
 
 Please make all your pull requests against `main`.
