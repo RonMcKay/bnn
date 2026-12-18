@@ -7,9 +7,9 @@
 #
 # Steps: validate the commit -> lint -> build and test the wheel -> full
 # compatibility matrix -> push tag + GitHub release -> publish to PyPI.
-# With dry-run, everything up to (not including) the tag runs. The version and
-# release notes appear in the run summary within seconds, so a dry run is also
-# the quick way to preview the next version (cancel it once you have seen it).
+# With dry-run, everything up to (not including) the tag runs. The version is
+# shown as a notice on the run page within seconds, so a dry run is also the
+# quick way to preview the next version (cancel it once you have seen it).
 name: Release
 
 on:

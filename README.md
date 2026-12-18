@@ -88,9 +88,9 @@ so `pyproject.toml` has no static version.
    change -> major), or force `patch`, `minor` or `major`.
 4. Optionally tick dry-run to run every check without tagging or publishing.
 
-To preview the next version, start a dry run: the version and release notes
-appear in the run summary after about 30 seconds, and you can cancel the run
-then. Locally, `make next-version` shows the version the current commit would
+To preview the next version, start a dry run: about 30 seconds in, the version
+appears as a notice on the run page and you can cancel the run (the release
+notes are added to the run summary). Locally, `make next-version` shows the version the current commit would
 get.
 
 Release notes are published on the GitHub release. The workflow pushes the tag
