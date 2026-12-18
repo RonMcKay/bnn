@@ -8,6 +8,11 @@
 # that stays pending until a manual full run here succeeds on the PR's head
 # commit (see .github/scripts/full_matrix_gate.sh). Run it once the PR is
 # otherwise ready; every new push needs a new run.
+#
+# Early warnings (torch nightly, unreleased Pythons, macOS) run as a separate
+# job that is allowed to fail. The "full-matrix" status only reflects the
+# required jobs, so a failing nightly or a macOS job that never gets a runner
+# cannot block a PR.
 name: Compatibility
 
 on:
@@ -58,6 +63,13 @@ jobs:
     uses: ./.github/workflows/tests.yml
     with:
       scope: ${{ inputs.scope || 'full' }}
+
+  early-warning:
+    name: early-warning
+    if: ${{ (inputs.scope || 'full') == 'full' }}
+    uses: ./.github/workflows/tests.yml
+    with:
+      scope: experimental
 
   report:
     name: report-status
