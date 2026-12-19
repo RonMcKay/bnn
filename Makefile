@@ -58,7 +58,7 @@ SCOPE ?= full
 test-matrix:
 	python3 .github/scripts/test_matrix.py --scope $(SCOPE)
 
-# Version the current commit would be released as (see README, Releasing).
+# Version the current commit would be released as (see .github/workflows/release.yml).
 next-version:
 	@uv run cz bump --get-next || true
 
