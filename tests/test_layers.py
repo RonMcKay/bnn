@@ -104,6 +104,27 @@ def test_convolution_layers_forward_and_kl(layer_type, input_shape, expected_spa
     assert "bias=False" not in layer.extra_repr()
 
 
+@pytest.mark.parametrize(
+    ("layer_type", "reference_type", "input_shape"),
+    [
+        (BConv1d, torch.nn.Conv1d, (2, 4, 5)),
+        (BConv2d, torch.nn.Conv2d, (2, 4, 5, 5)),
+        (BConvTranspose1d, torch.nn.ConvTranspose1d, (2, 4, 3)),
+        (BConvTranspose2d, torch.nn.ConvTranspose2d, (2, 4, 3, 3)),
+    ],
+)
+def test_grouped_convolutions_match_torch(layer_type, reference_type, input_shape):
+    layer = layer_type(4, 6, kernel_size=3, groups=2)
+    reference = reference_type(4, 6, kernel_size=3, groups=2)
+
+    assert layer.weight_posterior.mean.shape == reference.weight.shape
+    assert layer.bias_posterior.mean.shape == reference.bias.shape
+    assert (
+        layer(torch.randn(input_shape)).shape
+        == reference(torch.randn(input_shape)).shape
+    )
+
+
 def test_convolution_layers_without_bias_and_group_validation():
     layer = BConv2d(1, 2, kernel_size=3, bias=False)
     output = layer(torch.randn(2, 1, 5, 5))
