@@ -1,10 +1,9 @@
 from typing import Literal
 
 import torch
-from torch import nn
+from torch import distributions, nn
 
-from bnn.distributions.posteriors import DiagonalNormal, VariationalDistribution
-from bnn.distributions.priors import DiagonalNormal as PriorNormal
+from bnn.distributions.posteriors import VariationalDistribution
 from bnn.distributions.priors import PriorDistribution
 from bnn.layers.core import BModule
 
@@ -100,18 +99,23 @@ class KLLoss(nn.Module):
 
 def kldivergence(
     prior: PriorDistribution, posterior: VariationalDistribution, sample: torch.Tensor
-):
-    if isinstance(prior, PriorNormal) and isinstance(posterior, DiagonalNormal):
-        # calculate Kullback-Leibler Divergence in closed form
-        sigma_prior = prior.get_std()
-        sigma_posterior = posterior.get_std()
-        mean_prior = prior.get_mean()
-        mean_posterior = posterior.get_mean()
-        return (
-            torch.log(sigma_prior / sigma_posterior)
-            + (sigma_posterior**2 + (mean_posterior - mean_prior) ** 2)
-            / (2 * sigma_prior**2)
-            - 0.5
+) -> torch.Tensor:
+    """KL-Divergence of the posterior from the prior, summed over all elements.
+
+    It is computed in closed form where `torch.distributions` has one for the
+    pair, such as two normal distributions. Otherwise, for example with the
+    `GaussianMixture` prior, it is estimated by Monte Carlo from `sample`, a
+    sample of the posterior.
+    """
+    try:
+        # The prior first: it is cheap to build, and the default prior has no
+        # torch counterpart, so the posterior is not built for nothing.
+        prior_distribution = prior._distribution()
+        posterior_distribution = posterior._distribution()
+        return distributions.kl_divergence(
+            posterior_distribution, prior_distribution
         ).sum()
-    else:
+    except NotImplementedError:
+        # A distribution without a torch counterpart, or a pair without a
+        # closed form.
         return posterior.log_prob(sample).sum() - prior.log_prob(sample).sum()

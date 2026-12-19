@@ -1,7 +1,9 @@
 import math
+import warnings
 
 import pytest
 import torch
+from torch import nn
 
 from bnn.distributions.posteriors import (
     Bernoulli,
@@ -253,3 +255,101 @@ def test_posterior_configuration_methods_return_self_for_chaining():
     other = DiagonalNormal(mean=torch.zeros(2), rho=torch.zeros(2))
     with pytest.warns(DeprecationWarning):
         assert other.mean_sampling(drop_unused_parameters=True) is other
+
+
+def test_priors_match_torch_distributions():
+    sample = torch.linspace(-2.0, 2.0, 7)
+
+    torch.testing.assert_close(
+        PriorNormal(mean=0.5, std=2.0).log_prob(sample),
+        torch.distributions.Normal(0.5, 2.0).log_prob(sample),
+    )
+    torch.testing.assert_close(
+        Laplace(mean=0.5, std=2.0).log_prob(sample),
+        torch.distributions.Laplace(0.5, 2.0).log_prob(sample),
+    )
+
+    mixture = GaussianMixture(sigma1=0.5, sigma2=0.01, pi=0.3, mu1=0.2, mu2=-0.1)
+    expected = (
+        0.3 * torch.distributions.Normal(0.2, 0.5).log_prob(sample).exp()
+        + 0.7 * torch.distributions.Normal(-0.1, 0.01).log_prob(sample).exp()
+    ).log()
+    torch.testing.assert_close(mixture.log_prob(sample), expected)
+
+
+def test_posteriors_match_torch_distributions():
+    posterior = DiagonalNormal(mean=torch.tensor([0.0, 1.0]), rho=torch.zeros(2))
+    reference = torch.distributions.Normal(posterior.mean, posterior.get_std())
+    sample = torch.tensor([0.3, -0.4])
+
+    torch.testing.assert_close(posterior.log_prob(sample), reference.log_prob(sample))
+    torch.testing.assert_close(posterior.pdf(sample), reference.log_prob(sample).exp())
+
+    # Sampling is reparameterized: gradients reach mean and rho.
+    posterior.sample().sum().backward()
+    assert posterior.mean.grad is not None
+    assert posterior.rho.grad is not None
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_priors_keep_the_dtype_and_copy_given_tensors(dtype):
+    mean = torch.zeros(2, dtype=dtype, requires_grad=True)
+    std = torch.ones(2, dtype=dtype)
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        prior = PriorNormal(mean=mean, std=std)
+
+    assert prior.mean.dtype == dtype
+    assert prior.std.dtype == dtype
+    assert not prior.mean.requires_grad
+    with torch.no_grad():
+        mean.add_(1.0)
+    assert torch.equal(prior.mean, torch.zeros(2, dtype=dtype))
+
+
+def test_priors_from_numbers_follow_the_default_dtype():
+    default_dtype = torch.get_default_dtype()
+    torch.set_default_dtype(torch.float64)
+    try:
+        prior = PriorNormal(mean=0.0, std=1.0)
+        mixture = GaussianMixture(sigma1=0.1, sigma2=0.0005, pi=0.75)
+        posterior = DiagonalNormal()
+    finally:
+        torch.set_default_dtype(default_dtype)
+
+    assert prior.mean.dtype == torch.float64
+    assert mixture.pi.dtype == torch.float64
+    assert posterior.mean.dtype == torch.float64
+
+
+class _LogNormalPosterior(VariationalDistribution):
+    """Built on a torch distribution without `.mean`."""
+
+    def __init__(self):
+        super().__init__()
+        self.loc = nn.Parameter(torch.zeros(3))
+
+    def _distribution(self):
+        return torch.distributions.TransformedDistribution(
+            torch.distributions.Normal(self.loc, torch.ones(3)),
+            [torch.distributions.transforms.ExpTransform()],
+        )
+
+
+def test_posterior_on_a_torch_distribution_without_mean():
+    posterior = _LogNormalPosterior()
+    sample = posterior.sample()
+
+    # Sampling, log_prob and its shape check do not need the mean.
+    torch.testing.assert_close(
+        posterior.log_prob(sample),
+        torch.distributions.LogNormal(torch.zeros(3), 1.0).log_prob(sample),
+    )
+    with pytest.raises(ValueError, match="shape"):
+        posterior.log_prob(torch.ones(2))
+
+    # Mean sampling needs `_mean` to be overridden.
+    posterior.mean_sampling()
+    with pytest.raises(NotImplementedError, match="override `_mean`"):
+        posterior.sample()
