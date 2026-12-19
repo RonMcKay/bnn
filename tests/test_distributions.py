@@ -192,3 +192,14 @@ def test_uniform_posterior_is_trainable_in_a_layer():
     bounded = Uniform(lower_bound=torch.zeros(1), upper_bound=torch.tensor([0.2]))
     bounded.pdf(torch.tensor([0.1])).sum().backward()
     assert bounded.upper_bound.grad.item() == pytest.approx(-1 / 0.2**2)
+
+
+def test_prior_repr_with_tensor_parameters():
+    from bnn.layers.linear_layers import BLinear
+
+    prior = PriorNormal(mean=torch.zeros(2, 3), std=torch.ones(2, 3))
+    layer = BLinear(3, 2, weight_prior=prior)
+
+    assert prior.extra_repr() == "mean=tensor(shape=(2, 3)), std=tensor(shape=(2, 3))"
+    assert "DiagonalNormal(mean=tensor(shape=(2, 3))" in repr(layer)
+    assert PriorNormal(mean=0.5, std=2.0).extra_repr() == "mean=0.5, std=2.0"
