@@ -31,6 +31,11 @@ class VariationalDistribution(nn.Module):
     gradients reach the parameters), `log_prob`, `pdf` and the mean used by mean
     sampling all come from it, and `kldivergence` uses the closed-form
     KL-Divergence where torch has one.
+
+    Not every torch distribution has a mean: some raise `NotImplementedError`
+    (such as a `TransformedDistribution`), and some return NaN (such as
+    `Cauchy`). A subclass built on one of those overrides `_mean` with the value
+    that mean sampling should return.
     """
 
     def __init__(self):
@@ -47,11 +52,21 @@ class VariationalDistribution(nn.Module):
         )
 
     def _mean(self) -> torch.Tensor:
-        """The mean returned by mean sampling."""
-        return self._distribution().mean
+        """The value returned by mean sampling."""
+        try:
+            return self._distribution().mean
+        except NotImplementedError:
+            raise NotImplementedError(
+                f"The torch distribution of {self.__class__.__name__} has no mean, "
+                "so it needs to override `_mean` for mean sampling."
+            ) from None
 
-    def _check_sample_shape(self, sample: torch.Tensor) -> None:
-        if sample.size() != self._mean().size():
+    @staticmethod
+    def _check_sample_shape(
+        sample: torch.Tensor, distribution: distributions.Distribution
+    ) -> None:
+        # From the shapes, not the mean, which not every distribution has.
+        if sample.size() != distribution.batch_shape + distribution.event_shape:
             raise ValueError("sample does not match with the distribution shape")
 
     def sample(self):
@@ -75,7 +90,7 @@ class VariationalDistribution(nn.Module):
             raise NotImplementedError(
                 "Logarithmic probability density function has to be implemented!"
             ) from None
-        self._check_sample_shape(sample)
+        self._check_sample_shape(sample, distribution)
         return distribution.log_prob(sample)
 
     def mean_sampling(
@@ -179,7 +194,7 @@ class Uniform(VariationalDistribution):
     # bounds instead of returning -inf.
 
     def pdf(self, sample):
-        self._check_sample_shape(sample)
+        self._check_sample_shape(sample, self._distribution())
         lower_bound, upper_bound = self.get_params()
         inside = sample.ge(lower_bound) & sample.le(upper_bound)
         density = upper_bound.sub(lower_bound).reciprocal()
@@ -187,7 +202,7 @@ class Uniform(VariationalDistribution):
         return torch.where(inside, density, torch.zeros_like(density))
 
     def log_prob(self, sample):
-        self._check_sample_shape(sample)
+        self._check_sample_shape(sample, self._distribution())
         lower_bound, upper_bound = self.get_params()
         inside = sample.ge(lower_bound) & sample.le(upper_bound)
         if not inside.all():

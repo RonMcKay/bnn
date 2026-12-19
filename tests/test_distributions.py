@@ -3,6 +3,7 @@ import warnings
 
 import pytest
 import torch
+from torch import nn
 
 from bnn.distributions.posteriors import (
     Bernoulli,
@@ -320,3 +321,35 @@ def test_priors_from_numbers_follow_the_default_dtype():
     assert prior.mean.dtype == torch.float64
     assert mixture.pi.dtype == torch.float64
     assert posterior.mean.dtype == torch.float64
+
+
+class _LogNormalPosterior(VariationalDistribution):
+    """Built on a torch distribution without `.mean`."""
+
+    def __init__(self):
+        super().__init__()
+        self.loc = nn.Parameter(torch.zeros(3))
+
+    def _distribution(self):
+        return torch.distributions.TransformedDistribution(
+            torch.distributions.Normal(self.loc, torch.ones(3)),
+            [torch.distributions.transforms.ExpTransform()],
+        )
+
+
+def test_posterior_on_a_torch_distribution_without_mean():
+    posterior = _LogNormalPosterior()
+    sample = posterior.sample()
+
+    # Sampling, log_prob and its shape check do not need the mean.
+    torch.testing.assert_close(
+        posterior.log_prob(sample),
+        torch.distributions.LogNormal(torch.zeros(3), 1.0).log_prob(sample),
+    )
+    with pytest.raises(ValueError, match="shape"):
+        posterior.log_prob(torch.ones(2))
+
+    # Mean sampling needs `_mean` to be overridden.
+    posterior.mean_sampling()
+    with pytest.raises(NotImplementedError, match="override `_mean`"):
+        posterior.sample()

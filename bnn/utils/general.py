@@ -111,8 +111,9 @@ def kldivergence(
         # The prior first: it is cheap to build, and the default prior has no
         # torch counterpart, so the posterior is not built for nothing.
         prior_distribution = prior._distribution()
+        posterior_distribution = posterior._distribution()
         return distributions.kl_divergence(
-            posterior._distribution(), prior_distribution
+            posterior_distribution, prior_distribution
         ).sum()
     except NotImplementedError:
         # A distribution without a torch counterpart, or a pair without a
