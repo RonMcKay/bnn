@@ -4,6 +4,12 @@ import torch
 from torch import nn
 
 
+def _format_tensor(value: torch.Tensor) -> str:
+    if value.numel() == 1:
+        return str(round(value.item(), 5))
+    return f"tensor(shape={tuple(value.shape)})"
+
+
 class PriorDistribution(nn.Module):
     def __init__(self):
         super().__init__()
@@ -38,7 +44,7 @@ class DiagonalNormal(PriorDistribution):
         return self.mean
 
     def extra_repr(self):
-        return f"mean={round(self.mean.item(), 5)}, std={round(self.std.item(), 5)}"
+        return f"mean={_format_tensor(self.mean)}, std={_format_tensor(self.std)}"
 
 
 class Laplace(PriorDistribution):

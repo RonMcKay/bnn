@@ -71,20 +71,26 @@ class _BConvNd(BModule):
         return s.format(**self.__dict__)
 
     def _init_default_distributions(self):
+        # Same weight layout as torch.nn.ConvNd / torch.nn.ConvTransposeNd.
+        if self.transposed:
+            weight_shape = (
+                self.in_channels,
+                self.out_channels // self.groups,
+                *self.kernel_size,
+            )
+        else:
+            weight_shape = (
+                self.out_channels,
+                self.in_channels // self.groups,
+                *self.kernel_size,
+            )
+
         # specify default priors and variational posteriors
         dists = {
             "weight_prior": GaussianMixture(sigma1=0.1, sigma2=0.0005, pi=0.75),
             "weight_posterior": DiagonalNormal(
-                mean=torch.Tensor(
-                    self.out_channels if not self.transposed else self.in_channels,
-                    self.in_channels if not self.transposed else self.out_channels,
-                    *self.kernel_size,
-                ).normal_(0, 0.1),
-                rho=torch.Tensor(
-                    self.out_channels if not self.transposed else self.in_channels,
-                    self.in_channels if not self.transposed else self.out_channels,
-                    *self.kernel_size,
-                ).normal_(-5, 0.1),
+                mean=torch.Tensor(*weight_shape).normal_(0, 0.1),
+                rho=torch.Tensor(*weight_shape).normal_(-5, 0.1),
             ),
         }
         if self.bias:
@@ -204,7 +210,7 @@ class BConv1d(_BConvNd):
             groups=self.groups,
         )
 
-        if self.training:
+        if self.training and self.compute_kl_divergence is not None:
             self.compute_kl_divergence(weights=weights, bias=bias)
 
         return out
@@ -300,7 +306,7 @@ class BConv2d(_BConvNd):
             groups=self.groups,
         )
 
-        if self.training:
+        if self.training and self.compute_kl_divergence is not None:
             self.compute_kl_divergence(weights=weights, bias=bias)
 
         return out
@@ -397,7 +403,7 @@ class BConvTranspose1d(_BConvTransposeNd):
             groups=self.groups,
         )
 
-        if self.training:
+        if self.training and self.compute_kl_divergence is not None:
             self.compute_kl_divergence(weights=weights, bias=bias)
 
         return out
@@ -458,7 +464,7 @@ class BConvTranspose2d(_BConvTransposeNd):
             groups=self.groups,
         )
 
-        if self.training:
+        if self.training and self.compute_kl_divergence is not None:
             self.compute_kl_divergence(weights=weights, bias=bias)
 
         return out

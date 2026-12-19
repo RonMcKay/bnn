@@ -28,6 +28,10 @@ class BModule(nn.Module):
     def get_kl_div(self) -> torch.Tensor:
         """
         Returns the aggregated KL-Divergence from this module and all it's submodules.
+
+        Every forward pass in training mode adds to it until `zero_kl_div` is
+        called, so after several forward passes divide by their number to get
+        the average.
         """
         module_klds = []
         # Note that `self.modules()` already includes the self module
@@ -56,7 +60,9 @@ class BModule(nn.Module):
             enable (bool): Wheter to enable mean sampling for posteriors.
                 Defaults to True.
             drop_unused_parameters (bool): If True, sets parameters that are not needed
-                during mean_sampling to None. This is a one-way operation!
+                during mean_sampling to None. This is a one-way operation: mean
+                sampling can not be disabled afterwards. Only allowed together
+                with `enable=True`.
         """
         self.apply(
             partial(
@@ -71,7 +77,8 @@ class BModule(nn.Module):
 
         This can be helpful, when preparing a model for deployment, as this reduces the
         memory consumption.
-        Note: In order for this to work, all BModules need to be set to evaluation mode.
+        Note: Without priors no KL-Divergence is computed, so after calling this
+        `get_kl_div` stays zero, also in training mode.
         """
         self.apply(_delete_prior_distribution)
 

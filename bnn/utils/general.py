@@ -15,12 +15,27 @@ def batch_weight(
     batch_idx: int,
     total_batches: int,
     method: BATCH_WEIGHT_TYPE = "uniform",
-) -> torch.Tensor:
+) -> float:
+    """Weight of the KL-Divergence for one batch. The weights of all batches of
+    an epoch sum to 1.
+
+    Args:
+        batch_idx (int): Index of the batch in the epoch, starting at 0.
+        total_batches (int): Number of batches per epoch.
+        method (str): "uniform" weights all batches equally, "blundell" halves
+            the weight from one batch to the next as in 'Weight Uncertainty in
+            Neural Networks'.
+    """
     # for ways of setting batch_weight see e.g. 'get_beta' in
     # https://github.com/kumar-shridhar/PyTorch-BayesianCNN/blob/master/metrics.py
     if method == "uniform":
         return 1.0 / total_batches
     elif method == "blundell":
+        if not 0 <= batch_idx < total_batches:
+            raise ValueError(
+                f"batch_idx must be in [0, {total_batches}) for the 'blundell' "
+                f"method, but got {batch_idx}. Note that batch_idx starts at 0."
+            )
         return 2 ** (total_batches - (batch_idx + 1)) / (2**total_batches - 1)
     raise ValueError(f"Unknown batch weighting method: {method}")
 
@@ -43,6 +58,27 @@ class KLLoss(nn.Module):
         self.batch_weight_method = batch_weight_method
 
     def forward(self, outputs, target, kld, batch_idx, total_batches):
+        """
+        Args:
+            outputs (torch.Tensor): Network outputs with the Monte Carlo samples
+                in the first dimension, i.e. of shape (samples, batch, ...). Use
+                `outputs.unsqueeze(0)` for a single forward pass.
+            target (torch.Tensor): Targets of shape (batch, ...).
+            kld (torch.Tensor): KL-Divergence of the network.
+            batch_idx (int): Index of the current batch, starting at 0.
+            total_batches (int): Number of batches per epoch.
+        """
+        batch_mismatch = target.dim() > 0 and (
+            outputs.dim() < 2 or outputs.shape[1] != target.shape[0]
+        )
+        if outputs.dim() <= target.dim() or batch_mismatch:
+            raise ValueError(
+                "Expected `outputs` of shape (samples, batch, ...) and `target` of "
+                f"shape (batch, ...), but got outputs of shape {tuple(outputs.shape)} "
+                f"and target of shape {tuple(target.shape)}. Stack the outputs of "
+                "the forward passes, or use `outputs.unsqueeze(0)` for one pass."
+            )
+
         loss = []
         # first dimension is number of samples drawn
         # this is why we have to iterate over it to apply the

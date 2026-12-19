@@ -94,7 +94,7 @@ def main():
         # Training Phase
         for i, (x, y) in enumerate(train_loader):
             loss = net_wrapper.fit(
-                x, y, batch_idx=i + 1, total_batches=len(train_loader), samples=1
+                x, y, batch_idx=i, total_batches=len(train_loader), samples=1
             )
             avg_train_loss += loss
 
