@@ -148,3 +148,23 @@ def test_bmodule_mean_sampling_and_drop_priors():
     assert layer.weight_prior is None
     assert layer.bias_prior is None
     assert layer.compute_kl_divergence is None
+
+
+@pytest.mark.parametrize(
+    ("layer", "input_shape"),
+    [
+        (BLinear(2, 1), (3, 2)),
+        (BConv1d(1, 2, kernel_size=3), (2, 1, 5)),
+        (BConv2d(1, 2, kernel_size=3), (2, 1, 5, 5)),
+        (BConvTranspose1d(1, 2, kernel_size=3), (2, 1, 3)),
+        (BConvTranspose2d(1, 2, kernel_size=3), (2, 1, 3, 3)),
+    ],
+)
+def test_layers_run_in_training_mode_after_drop_priors(layer, input_shape):
+    layer.drop_priors()
+    layer.train()
+    layer.zero_kl_div()
+
+    layer(torch.randn(input_shape))
+
+    assert layer.get_kl_div().item() == 0.0

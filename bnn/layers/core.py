@@ -71,7 +71,8 @@ class BModule(nn.Module):
 
         This can be helpful, when preparing a model for deployment, as this reduces the
         memory consumption.
-        Note: In order for this to work, all BModules need to be set to evaluation mode.
+        Note: Without priors no KL-Divergence is computed, so after calling this
+        `get_kl_div` stays zero, also in training mode.
         """
         self.apply(_delete_prior_distribution)
 

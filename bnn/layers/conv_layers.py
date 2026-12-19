@@ -210,7 +210,7 @@ class BConv1d(_BConvNd):
             groups=self.groups,
         )
 
-        if self.training:
+        if self.training and self.compute_kl_divergence is not None:
             self.compute_kl_divergence(weights=weights, bias=bias)
 
         return out
@@ -306,7 +306,7 @@ class BConv2d(_BConvNd):
             groups=self.groups,
         )
 
-        if self.training:
+        if self.training and self.compute_kl_divergence is not None:
             self.compute_kl_divergence(weights=weights, bias=bias)
 
         return out
@@ -403,7 +403,7 @@ class BConvTranspose1d(_BConvTransposeNd):
             groups=self.groups,
         )
 
-        if self.training:
+        if self.training and self.compute_kl_divergence is not None:
             self.compute_kl_divergence(weights=weights, bias=bias)
 
         return out
@@ -464,7 +464,7 @@ class BConvTranspose2d(_BConvTransposeNd):
             groups=self.groups,
         )
 
-        if self.training:
+        if self.training and self.compute_kl_divergence is not None:
             self.compute_kl_divergence(weights=weights, bias=bias)
 
         return out
