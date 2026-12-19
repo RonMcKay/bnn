@@ -161,3 +161,33 @@ def test_trainer_fit_kl_does_not_scale_with_samples(samples):
     )
 
     assert torch.allclose(criterion.klds[0], expected)
+
+
+@pytest.mark.parametrize(
+    ("likelihood_cost", "outputs", "target"),
+    [
+        (nn.MSELoss(reduction="sum"), torch.zeros(4, 1), torch.zeros(4, 1)),
+        (nn.MSELoss(reduction="sum"), torch.zeros(4), torch.zeros(4)),
+        (
+            nn.CrossEntropyLoss(reduction="sum"),
+            torch.zeros(4, 3),
+            torch.zeros(4, dtype=torch.long),
+        ),
+    ],
+)
+def test_kl_loss_rejects_outputs_without_sample_dimension(
+    likelihood_cost, outputs, target
+):
+    criterion = KLLoss(likelihood_cost=likelihood_cost)
+
+    with pytest.raises(ValueError, match="samples, batch"):
+        criterion(outputs, target, torch.tensor(0.0), 0, 1)
+
+
+def test_kl_loss_accepts_single_sample_regression():
+    outputs = torch.tensor([[0.0], [1.0], [2.0], [3.0]])
+    loss = KLLoss(likelihood_cost=nn.MSELoss(reduction="sum"))(
+        outputs.unsqueeze(0), outputs, torch.tensor(0.0), 0, 1
+    )
+
+    assert loss.item() == 0.0

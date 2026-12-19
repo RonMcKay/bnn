@@ -43,6 +43,27 @@ class KLLoss(nn.Module):
         self.batch_weight_method = batch_weight_method
 
     def forward(self, outputs, target, kld, batch_idx, total_batches):
+        """
+        Args:
+            outputs (torch.Tensor): Network outputs with the Monte Carlo samples
+                in the first dimension, i.e. of shape (samples, batch, ...). Use
+                `outputs.unsqueeze(0)` for a single forward pass.
+            target (torch.Tensor): Targets of shape (batch, ...).
+            kld (torch.Tensor): KL-Divergence of the network.
+            batch_idx (int): Index of the current batch, starting at 0.
+            total_batches (int): Number of batches per epoch.
+        """
+        batch_mismatch = target.dim() > 0 and (
+            outputs.dim() < 2 or outputs.shape[1] != target.shape[0]
+        )
+        if outputs.dim() <= target.dim() or batch_mismatch:
+            raise ValueError(
+                "Expected `outputs` of shape (samples, batch, ...) and `target` of "
+                f"shape (batch, ...), but got outputs of shape {tuple(outputs.shape)} "
+                f"and target of shape {tuple(target.shape)}. Stack the outputs of "
+                "the forward passes, or use `outputs.unsqueeze(0)` for one pass."
+            )
+
         loss = []
         # first dimension is number of samples drawn
         # this is why we have to iterate over it to apply the
