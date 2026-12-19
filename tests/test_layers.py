@@ -3,6 +3,7 @@ import torch
 
 from bnn.distributions.posteriors import DiagonalNormal
 from bnn.distributions.priors import DiagonalNormal as PriorNormal
+from bnn.layers.base import _BLayer
 from bnn.layers.conv_layers import (
     BConv1d,
     BConv2d,
@@ -210,3 +211,91 @@ def test_bmodule_configuration_methods_return_self_for_chaining():
     layer = BLinear(2, 1)
     with pytest.warns(DeprecationWarning):
         assert layer.mean_sampling(drop_unused_parameters=True) is layer
+
+
+@pytest.mark.parametrize(
+    ("layer", "reference", "input_shape"),
+    [
+        (BLinear(4, 3), torch.nn.Linear(4, 3), (2, 4)),
+        (BLinear(4, 3, bias=False), torch.nn.Linear(4, 3, bias=False), (2, 4)),
+        (
+            BConv1d(4, 6, 3, stride=2, padding=1, dilation=2, groups=2),
+            torch.nn.Conv1d(4, 6, 3, stride=2, padding=1, dilation=2, groups=2),
+            (2, 4, 9),
+        ),
+        (
+            BConv2d(4, 6, (3, 2), stride=(2, 1), padding=1, groups=2, bias=False),
+            torch.nn.Conv2d(
+                4, 6, (3, 2), stride=(2, 1), padding=1, groups=2, bias=False
+            ),
+            (2, 4, 7, 6),
+        ),
+        (
+            BConvTranspose1d(4, 6, 3, stride=2, padding=1, dilation=2, groups=2),
+            torch.nn.ConvTranspose1d(
+                4, 6, 3, stride=2, padding=1, dilation=2, groups=2
+            ),
+            (2, 4, 5),
+        ),
+        (
+            BConvTranspose2d(4, 6, 3, stride=2, padding=1, groups=2),
+            torch.nn.ConvTranspose2d(4, 6, 3, stride=2, padding=1, groups=2),
+            (2, 4, 5, 5),
+        ),
+    ],
+)
+def test_layers_with_mean_sampling_match_torch(layer, reference, input_shape):
+    # With mean sampling a Bayesian layer is its torch layer with the posterior
+    # means as weights, so every layer argument must reach the operation.
+    layer.mean_sampling()
+    with torch.no_grad():
+        reference.weight.copy_(layer.weight_posterior.mean)
+        if layer.bias:
+            reference.bias.copy_(layer.bias_posterior.mean)
+    x = torch.randn(input_shape)
+
+    torch.testing.assert_close(layer(x), reference(x))
+
+
+def test_given_distributions_replace_the_defaults_without_drawing_them():
+    distributions = dict(
+        weight_prior=PriorNormal(0.0, 1.0),
+        weight_posterior=DiagonalNormal(mean=torch.zeros(3, 4), rho=torch.zeros(3, 4)),
+        bias_prior=PriorNormal(0.0, 1.0),
+        bias_posterior=DiagonalNormal(mean=torch.zeros(3), rho=torch.zeros(3)),
+    )
+    rng_state = torch.get_rng_state()
+
+    layer = BLinear(4, 3, **distributions)
+
+    assert torch.equal(torch.get_rng_state(), rng_state)
+    for name, distribution in distributions.items():
+        assert getattr(layer, name) is distribution
+
+
+class _BScale(_BLayer):
+    """A minimal custom layer: scales each feature by a Bayesian weight."""
+
+    def __init__(self, features: int):
+        super().__init__(weight_shape=(features,), bias_shape=(features,))
+
+    def _apply_layer(self, x, weight, bias):
+        return x * weight + bias
+
+
+def test_custom_layer_gets_sampling_kl_and_configuration_from_the_base_class():
+    layer = _BScale(3)
+    x = torch.ones(2, 3)
+
+    layer(x)
+    kl = layer.get_kl_div()
+    assert kl.item() != 0.0
+    layer.eval()(x)
+    assert torch.equal(layer.get_kl_div(), kl)
+
+    layer.drop_unused_parameters()
+    expected = layer.weight_posterior.mean + layer.bias_posterior.mean
+    torch.testing.assert_close(layer(x), expected.expand(2, 3))
+
+    with pytest.raises(NotImplementedError):
+        _BLayer(weight_shape=(1,), bias_shape=None)(x)
