@@ -11,6 +11,7 @@ from bnn.layers.conv_layers import (
 )
 from bnn.layers.core import BModule, _delete_prior_distribution, _set_mean_sampling
 from bnn.layers.linear_layers import BLinear
+from bnn.utils import Sequential
 
 
 def test_bmodule_kl_lifecycle_and_controls():
@@ -27,11 +28,7 @@ def test_bmodule_kl_lifecycle_and_controls():
     assert module.get_kl_div().item() == 0.0
 
     posterior = DiagonalNormal()
-    _set_mean_sampling(
-        posterior,
-        enable=True,
-        drop_unused_parameters=False,
-    )
+    _set_mean_sampling(posterior, enable=True)
     assert posterior._mean_sampling is True
 
     layer = BLinear(1, 1)
@@ -168,3 +165,48 @@ def test_layers_run_in_training_mode_after_drop_priors(layer, input_shape):
     layer(torch.randn(input_shape))
 
     assert layer.get_kl_div().item() == 0.0
+
+
+def test_bmodule_drop_unused_parameters():
+    model = Sequential(BLinear(2, 3), BConv1d(3, 1, kernel_size=1))
+    model.drop_unused_parameters()
+
+    posteriors = [
+        module for module in model.modules() if isinstance(module, DiagonalNormal)
+    ]
+    assert len(posteriors) == 4
+    assert all(posterior.rho is None for posterior in posteriors)
+    assert all(posterior._mean_sampling for posterior in posteriors)
+    assert all(name.endswith("mean") for name, _ in model.named_parameters())
+
+
+def test_bmodule_deprecated_drop_keyword_warns_once():
+    layer = BLinear(2, 1)
+
+    with pytest.warns(DeprecationWarning):
+        with pytest.raises(ValueError, match="enable=False"):
+            layer.mean_sampling(enable=False, drop_unused_parameters=True)
+    assert layer.weight_posterior.rho is not None
+
+    with pytest.warns(DeprecationWarning) as record:
+        layer.mean_sampling(drop_unused_parameters=True)
+    assert len(record) == 1
+    assert record[0].filename == __file__
+    assert layer.weight_posterior.rho is None
+    assert layer.bias_posterior.rho is None
+    assert layer.weight_posterior._mean_sampling is True
+
+
+def test_bmodule_configuration_methods_return_self_for_chaining():
+    model = Sequential(BLinear(2, 3), BConv1d(3, 1, kernel_size=1))
+
+    assert model.mean_sampling() is model
+    assert model.mean_sampling(enable=False) is model
+    assert model.drop_unused_parameters().drop_priors().eval() is model
+    assert all(name.endswith("mean") for name, _ in model.named_parameters())
+    assert model[0].weight_prior is None
+    assert model[0].weight_posterior._mean_sampling is True
+
+    layer = BLinear(2, 1)
+    with pytest.warns(DeprecationWarning):
+        assert layer.mean_sampling(drop_unused_parameters=True) is layer

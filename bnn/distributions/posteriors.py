@@ -1,5 +1,7 @@
 import logging
 import math
+import warnings
+from typing import Self
 
 import torch
 import torch.nn.functional as F
@@ -12,6 +14,20 @@ def _as_tensor(value) -> torch.Tensor:
     if isinstance(value, torch.Tensor):
         return value
     return torch.tensor(value, dtype=torch.get_default_dtype())
+
+
+_DROP_KEYWORD_DEPRECATION = (
+    "`mean_sampling(drop_unused_parameters=True)` is deprecated and will be "
+    "removed in 2.0. Use `drop_unused_parameters()` instead."
+)
+
+
+def _check_drop_keyword(enable: bool) -> None:
+    if not enable:
+        raise ValueError(
+            "`drop_unused_parameters=True` also enables mean sampling and can not "
+            "be combined with `enable=False`."
+        )
 
 
 class VariationalDistribution(nn.Module):
@@ -33,19 +49,43 @@ class VariationalDistribution(nn.Module):
 
     def mean_sampling(
         self, enable: bool = True, drop_unused_parameters: bool = False
-    ) -> None:
-        if drop_unused_parameters and not enable:
-            raise ValueError(
-                "Unused parameters can only be dropped when enabling mean sampling."
-            )
+    ) -> Self:
+        """Enables or disables mean sampling: `sample` then returns the mean of the
+        distribution instead of a random sample.
+
+        Args:
+            enable (bool): Whether to enable mean sampling. Defaults to True.
+            drop_unused_parameters (bool): Deprecated, use
+                `drop_unused_parameters()` instead.
+
+        Returns:
+            Self: This distribution, so that calls can be chained.
+        """
+        if drop_unused_parameters:
+            warnings.warn(_DROP_KEYWORD_DEPRECATION, DeprecationWarning, stacklevel=2)
+            _check_drop_keyword(enable)
+            return self.drop_unused_parameters()
         if not enable and self._has_dropped_parameters():
             raise RuntimeError(
                 f"Can not disable mean sampling of {self.__class__.__name__}: the "
                 "parameters it needs for random sampling were dropped."
             )
         self._mean_sampling = enable
-        if drop_unused_parameters:
-            self._drop_unused_parameters()
+        return self
+
+    def drop_unused_parameters(self) -> Self:
+        """Enables mean sampling for good and sets the parameters that are only
+        needed for random sampling to None, which reduces the memory needed for
+        deployment.
+
+        This can not be undone: mean sampling can not be disabled afterwards.
+
+        Returns:
+            Self: This distribution, so that calls can be chained.
+        """
+        self._drop_unused_parameters()
+        self._mean_sampling = True
+        return self
 
     def _drop_unused_parameters(self) -> None:
         raise NotImplementedError(
@@ -106,7 +146,7 @@ class DiagonalNormal(VariationalDistribution):
         if self.rho is None:
             raise RuntimeError(
                 "The standard deviation is undefined: `rho` was dropped by "
-                "`mean_sampling(drop_unused_parameters=True)`."
+                "`drop_unused_parameters()`."
             )
         return F.softplus(self.rho) + 1e-6
 

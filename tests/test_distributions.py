@@ -30,7 +30,8 @@ def test_variational_distribution_base_contract():
     with pytest.raises(NotImplementedError):
         distribution.log_prob(torch.tensor(0.0))
     with pytest.raises(NotImplementedError):
-        distribution.mean_sampling(drop_unused_parameters=True)
+        distribution.drop_unused_parameters()
+    assert distribution._mean_sampling is False
 
     distribution.mean_sampling(enable=False)
     assert distribution._mean_sampling is False
@@ -59,11 +60,9 @@ def test_diagonal_normal_sampling_and_density():
     with pytest.raises(ValueError):
         posterior.log_prob(torch.zeros(3))
 
-    with pytest.raises(ValueError, match="only be dropped when enabling"):
-        posterior.mean_sampling(enable=False, drop_unused_parameters=True)
-    assert posterior.rho is not None
-
-    posterior.mean_sampling(drop_unused_parameters=True)
+    posterior.mean_sampling(enable=False)
+    posterior.drop_unused_parameters()
+    assert posterior._mean_sampling is True
     assert posterior.rho is None
     assert torch.equal(posterior.sample(), mean)
     with pytest.raises(RuntimeError, match="rho"):
@@ -218,10 +217,39 @@ def test_layer_mean_sampling_can_not_be_disabled_after_dropping_parameters():
     from bnn.layers.linear_layers import BLinear
 
     layer = BLinear(2, 1)
-    layer.mean_sampling(drop_unused_parameters=True)
+    layer.drop_unused_parameters()
     layer.eval()
     output = layer(torch.ones(1, 2))
 
     with pytest.raises(RuntimeError, match="were dropped"):
         layer.mean_sampling(enable=False)
     assert torch.equal(layer(torch.ones(1, 2)), output)
+
+
+def test_deprecated_drop_keyword_of_posterior_mean_sampling():
+    posterior = DiagonalNormal(mean=torch.zeros(2), rho=torch.zeros(2))
+
+    with pytest.warns(DeprecationWarning, match="drop_unused_parameters\\(\\)"):
+        with pytest.raises(ValueError, match="enable=False"):
+            posterior.mean_sampling(enable=False, drop_unused_parameters=True)
+    assert posterior.rho is not None
+    assert posterior._mean_sampling is False
+
+    with pytest.warns(DeprecationWarning) as record:
+        posterior.mean_sampling(drop_unused_parameters=True)
+    assert record[0].filename == __file__
+    assert posterior.rho is None
+    assert posterior._mean_sampling is True
+
+
+def test_posterior_configuration_methods_return_self_for_chaining():
+    posterior = DiagonalNormal(mean=torch.zeros(2), rho=torch.zeros(2))
+
+    assert posterior.mean_sampling() is posterior
+    assert posterior.mean_sampling(enable=False) is posterior
+    assert posterior.drop_unused_parameters() is posterior
+    assert posterior.rho is None
+
+    other = DiagonalNormal(mean=torch.zeros(2), rho=torch.zeros(2))
+    with pytest.warns(DeprecationWarning):
+        assert other.mean_sampling(drop_unused_parameters=True) is other

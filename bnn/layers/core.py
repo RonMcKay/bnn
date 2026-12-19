@@ -1,17 +1,26 @@
+import warnings
 from functools import partial
+from typing import Self
 
 import torch
 from torch import nn
 
-from bnn.distributions.posteriors import VariationalDistribution
+from bnn.distributions.posteriors import (
+    _DROP_KEYWORD_DEPRECATION,
+    VariationalDistribution,
+    _check_drop_keyword,
+)
 from bnn.distributions.priors import PriorDistribution
 
 
-def _set_mean_sampling(module: nn.Module, enable: bool, drop_unused_parameters: bool):
+def _set_mean_sampling(module: nn.Module, enable: bool):
     if isinstance(module, VariationalDistribution):
-        module.mean_sampling(
-            enable=enable, drop_unused_parameters=drop_unused_parameters
-        )
+        module.mean_sampling(enable=enable)
+
+
+def _drop_unused_parameters(module: nn.Module):
+    if isinstance(module, VariationalDistribution):
+        module.drop_unused_parameters()
 
 
 class BModule(nn.Module):
@@ -52,35 +61,50 @@ class BModule(nn.Module):
 
     def mean_sampling(
         self, enable: bool = True, drop_unused_parameters: bool = False
-    ) -> None:
+    ) -> Self:
         """Set mean sampling behavior of all posteriors contained in this module
         or submodules.
 
         Args:
-            enable (bool): Wheter to enable mean sampling for posteriors.
+            enable (bool): Whether to enable mean sampling for posteriors.
                 Defaults to True.
-            drop_unused_parameters (bool): If True, sets parameters that are not needed
-                during mean_sampling to None. This is a one-way operation: mean
-                sampling can not be disabled afterwards. Only allowed together
-                with `enable=True`.
-        """
-        self.apply(
-            partial(
-                _set_mean_sampling,
-                enable=enable,
-                drop_unused_parameters=drop_unused_parameters,
-            )
-        )
+            drop_unused_parameters (bool): Deprecated, use
+                `drop_unused_parameters()` instead.
 
-    def drop_priors(self) -> None:
+        Returns:
+            Self: This module, so that calls can be chained.
+        """
+        if drop_unused_parameters:
+            warnings.warn(_DROP_KEYWORD_DEPRECATION, DeprecationWarning, stacklevel=2)
+            _check_drop_keyword(enable)
+            return self.drop_unused_parameters()
+        return self.apply(partial(_set_mean_sampling, enable=enable))
+
+    def drop_unused_parameters(self) -> Self:
+        """Enables mean sampling for good in all posteriors contained in this module
+        or submodules, and sets their parameters that are only needed for random
+        sampling to None.
+
+        Together with `drop_priors` this reduces the memory needed for deployment.
+        This can not be undone: mean sampling can not be disabled afterwards.
+
+        Returns:
+            Self: This module, so that calls can be chained.
+        """
+        return self.apply(_drop_unused_parameters)
+
+    def drop_priors(self) -> Self:
         """Sets priors from all BModules to None.
 
         This can be helpful, when preparing a model for deployment, as this reduces the
         memory consumption.
         Note: Without priors no KL-Divergence is computed, so after calling this
         `get_kl_div` stays zero, also in training mode.
+
+        Returns:
+            Self: This module, so that calls can be chained.
         """
-        self.apply(_delete_prior_distribution)
+        return self.apply(_delete_prior_distribution)
 
 
 def _delete_prior_distribution(module: nn.Module):
