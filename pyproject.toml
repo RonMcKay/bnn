@@ -2,12 +2,38 @@
 name = "bnn-pytorch"
 # Set at build time from the git tag (v1.2.3 -> 1.2.3), see [tool.hatch.version].
 dynamic = ["version"]
-description = "PyTorch Bayesian Neural Networks"
+description = "Bayesian neural networks for PyTorch"
 authors = [{ name = "Philipp Oberdiek", email = "git@oberdiek.net" }]
 readme = "README.md"
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["torch>=2.0"]
+keywords = [
+    "bayesian-neural-networks",
+    "bayes-by-backprop",
+    "deep-learning",
+    "pytorch",
+    "uncertainty",
+    "variational-inference",
+]
+# No per-version Python classifiers: requires-python already states the floor, and
+# the supported versions follow torch (see .github/scripts/test_matrix.py).
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+[project.urls]
+Homepage = "https://github.com/RonMcKay/bnn"
+Source = "https://github.com/RonMcKay/bnn"
+Issues = "https://github.com/RonMcKay/bnn/issues"
+Changelog = "https://github.com/RonMcKay/bnn/releases"
 
 [dependency-groups]
 # CI installs `test` against many torch versions and `lint` without torch, so keep
