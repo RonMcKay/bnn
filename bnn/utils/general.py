@@ -15,12 +15,27 @@ def batch_weight(
     batch_idx: int,
     total_batches: int,
     method: BATCH_WEIGHT_TYPE = "uniform",
-) -> torch.Tensor:
+) -> float:
+    """Weight of the KL-Divergence for one batch. The weights of all batches of
+    an epoch sum to 1.
+
+    Args:
+        batch_idx (int): Index of the batch in the epoch, starting at 0.
+        total_batches (int): Number of batches per epoch.
+        method (str): "uniform" weights all batches equally, "blundell" halves
+            the weight from one batch to the next as in 'Weight Uncertainty in
+            Neural Networks'.
+    """
     # for ways of setting batch_weight see e.g. 'get_beta' in
     # https://github.com/kumar-shridhar/PyTorch-BayesianCNN/blob/master/metrics.py
     if method == "uniform":
         return 1.0 / total_batches
     elif method == "blundell":
+        if not 0 <= batch_idx < total_batches:
+            raise ValueError(
+                f"batch_idx must be in [0, {total_batches}) for the 'blundell' "
+                f"method, but got {batch_idx}. Note that batch_idx starts at 0."
+            )
         return 2 ** (total_batches - (batch_idx + 1)) / (2**total_batches - 1)
     raise ValueError(f"Unknown batch weighting method: {method}")
 

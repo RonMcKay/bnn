@@ -28,6 +28,12 @@ def test_batch_weighting_and_kl_loss():
     assert batch_weight(3, 4, method="blundell") == pytest.approx(1 / 15)
     with pytest.raises(ValueError):
         batch_weight(0, 4, method="unknown")
+    assert sum(batch_weight(i, 4, method="blundell") for i in range(4)) == (
+        pytest.approx(1.0)
+    )
+    for batch_idx in (-1, 4):
+        with pytest.raises(ValueError, match="starts at 0"):
+            batch_weight(batch_idx, 4, method="blundell")
 
     outputs = torch.tensor(
         [
