@@ -20,6 +20,34 @@ def entropy(input, dim=1, eps=1e-16):
     return entropy
 
 
+def _parameter_groups(net: nn.Module, weight_decay: float) -> list[dict]:
+    """Splits the parameters of `net` into optimizer groups with and without
+    weight decay.
+
+    Weight decay pulls parameters towards zero. For parameters that set the
+    spread of a variational distribution, such as `rho` of DiagonalNormal,
+    that changes the variance instead of regularizing the weights, so they
+    get no weight decay.
+    """
+    decay, no_decay, seen = [], [], set()
+    for module in net.modules():
+        no_decay_names = getattr(module, "_no_weight_decay", ())
+        for name, parameter in module.named_parameters(recurse=False):
+            if parameter is None or id(parameter) in seen:
+                continue
+            seen.add(id(parameter))
+            if name in no_decay_names:
+                no_decay.append(parameter)
+            else:
+                decay.append(parameter)
+
+    groups = [
+        {"params": decay, "weight_decay": weight_decay},
+        {"params": no_decay, "weight_decay": 0.0},
+    ]
+    return [group for group in groups if group["params"]]
+
+
 class BayesNetWrapper(BModule):
     def __init__(self, net: nn.Module):
         super().__init__()
@@ -121,7 +149,7 @@ class BayesNetTrainer:
 
     def _init_optimizer(self, weight_decay, scheduling):
         self.optimizer = optim.Adam(
-            self.net.parameters(), lr=self.lr, weight_decay=weight_decay
+            _parameter_groups(self.net, weight_decay=weight_decay), lr=self.lr
         )
 
         if scheduling:

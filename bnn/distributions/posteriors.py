@@ -58,6 +58,9 @@ class VariationalDistribution(nn.Module):
 
 
 class DiagonalNormal(VariationalDistribution):
+    # `rho` sets the standard deviation: weight decay would increase it.
+    _no_weight_decay = ("rho",)
+
     def __init__(self, mean=0.0, rho=0.0):
         super().__init__()
         self.log = logging.getLogger(

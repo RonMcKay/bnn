@@ -191,3 +191,36 @@ def test_kl_loss_accepts_single_sample_regression():
     )
 
     assert loss.item() == 0.0
+
+
+def test_trainer_weight_decay_skips_posterior_rho():
+    layer = BLinear(2, 1)
+    trainer = BayesNetTrainer(layer, weight_decay=0.5, task="regression")
+
+    decay_by_parameter = {
+        id(parameter): group["weight_decay"]
+        for group in trainer.optimizer.param_groups
+        for parameter in group["params"]
+    }
+
+    assert decay_by_parameter == {
+        id(layer.weight_posterior.mean): 0.5,
+        id(layer.bias_posterior.mean): 0.5,
+        id(layer.weight_posterior.rho): 0.0,
+        id(layer.bias_posterior.rho): 0.0,
+    }
+
+
+def test_trainer_weight_decay_does_not_widen_posterior():
+    layer = BLinear(2, 1, bias=False)
+    std_before = layer.weight_posterior.get_std().detach().clone()
+    trainer = BayesNetTrainer(
+        layer, learning_rate=0.1, weight_decay=1.0, task="regression"
+    )
+    # Only weight decay moves the parameters: the loss has zero gradient.
+    trainer.crit = lambda outputs, **kwargs: outputs.sum() * 0.0
+
+    for _ in range(20):
+        trainer.fit(torch.randn(3, 2), torch.randn(3, 1), 0, 1)
+
+    assert torch.allclose(layer.weight_posterior.get_std(), std_before)
