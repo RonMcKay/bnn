@@ -1,20 +1,12 @@
 import logging
-import math
 import warnings
 from typing import Self
 
 import torch
 import torch.nn.functional as F
-from torch import nn
+from torch import distributions, nn
 
-
-def _as_tensor(value) -> torch.Tensor:
-    # Tensors are used as given, like `nn.Parameter` does. Numbers become a new
-    # tensor for every call, so distributions never share their parameters.
-    if isinstance(value, torch.Tensor):
-        return value
-    return torch.tensor(value, dtype=torch.get_default_dtype())
-
+from ._utils import _as_tensor
 
 _DROP_KEYWORD_DEPRECATION = (
     "`mean_sampling(drop_unused_parameters=True)` is deprecated and will be "
@@ -31,21 +23,60 @@ def _check_drop_keyword(enable: bool) -> None:
 
 
 class VariationalDistribution(nn.Module):
+    """Base class of the variational posteriors: learnable distributions that can
+    be sampled, with mean sampling.
+
+    A subclass implements `_distribution`, the matching `torch.distributions`
+    distribution built from its parameters. Sampling (reparameterized, so that
+    gradients reach the parameters), `log_prob`, `pdf` and the mean used by mean
+    sampling all come from it, and `kldivergence` uses the closed-form
+    KL-Divergence where torch has one.
+    """
+
     def __init__(self):
         super().__init__()
+        self.log = logging.getLogger(
+            __name__[: __name__.rfind(".")] + "." + type(self).__name__
+        )
 
         self._mean_sampling = False
 
+    def _distribution(self) -> distributions.Distribution:
+        raise NotImplementedError(
+            f"{self.__class__.__name__} has no torch.distributions counterpart."
+        )
+
+    def _mean(self) -> torch.Tensor:
+        """The mean returned by mean sampling."""
+        return self._distribution().mean
+
+    def _check_sample_shape(self, sample: torch.Tensor) -> None:
+        if sample.size() != self._mean().size():
+            raise ValueError("sample does not match with the distribution shape")
+
     def sample(self):
-        raise NotImplementedError("Sampling method has to be implemented!")
+        if self._mean_sampling:
+            return self._mean()
+        try:
+            distribution = self._distribution()
+        except NotImplementedError:
+            raise NotImplementedError(
+                "Sampling method has to be implemented!"
+            ) from None
+        return distribution.rsample()
 
     def pdf(self, sample):
-        raise NotImplementedError("Probability density function has to be implemented!")
+        return self.log_prob(sample).exp()
 
     def log_prob(self, sample):
-        raise NotImplementedError(
-            "Logarithmic probability density function has to be implemented!"
-        )
+        try:
+            distribution = self._distribution()
+        except NotImplementedError:
+            raise NotImplementedError(
+                "Logarithmic probability density function has to be implemented!"
+            ) from None
+        self._check_sample_shape(sample)
+        return distribution.log_prob(sample)
 
     def mean_sampling(
         self, enable: bool = True, drop_unused_parameters: bool = False
@@ -103,44 +134,17 @@ class DiagonalNormal(VariationalDistribution):
 
     def __init__(self, mean=0.0, rho=0.0):
         super().__init__()
-        self.log = logging.getLogger(
-            __name__[: __name__.rfind(".")] + "." + type(self).__name__
-        )
         self.mean = nn.Parameter(_as_tensor(mean))
         self.rho = nn.Parameter(_as_tensor(rho))
 
-    def sample(self):
-        if self._mean_sampling:
-            return self.get_mean()
-        else:
-            mean = self.get_mean()
-            std_dev = self.get_std()
-            return mean + std_dev * torch.randn_like(std_dev)
-
-    def pdf(self, sample):
-        mean = self.get_mean()
-        if sample.size() != mean.size():
-            raise ValueError("sample does not match with the distribution shape")
-        std_dev = self.get_std()
-        return (
-            sample.sub(mean)
-            .div(std_dev)
-            .pow(2)
-            .div(-2.0)
-            .exp()
-            .div(math.sqrt(2 * math.pi) * std_dev)
+    def _distribution(self) -> distributions.Normal:
+        return distributions.Normal(
+            self.get_mean(), self.get_std(), validate_args=False
         )
 
-    def log_prob(self, sample):
-        mean = self.get_mean()
-        if sample.size() != mean.size():
-            raise ValueError("sample does not match with the distribution shape")
-        std_dev = self.get_std()
-        return (
-            torch.log(torch.tensor(2.0 * math.pi)).div(-2.0)
-            - std_dev.log()
-            - sample.sub(mean).div(std_dev).pow(2).div(2.0)
-        )
+    def _mean(self) -> torch.Tensor:
+        # Works without `rho`, so also after `drop_unused_parameters()`.
+        return self.get_mean()
 
     def get_std(self) -> torch.Tensor:
         if self.rho is None:
@@ -163,46 +167,30 @@ class DiagonalNormal(VariationalDistribution):
 class Uniform(VariationalDistribution):
     def __init__(self, lower_bound=0.0, upper_bound=1.0):
         super().__init__()
-        self.log = logging.getLogger(
-            __name__[: __name__.rfind(".")] + "." + type(self).__name__
-        )
-        self.log = logging.getLogger(__name__)
         self.lower_bound = nn.Parameter(_as_tensor(lower_bound))
         self.upper_bound = nn.Parameter(_as_tensor(upper_bound))
 
-    def sample(self):
-        if self._mean_sampling:
-            lower_bound, upper_bound = self.get_params()
-            return (lower_bound + upper_bound) * 0.5
-        else:
-            lower_bound, upper_bound = self.get_params()
-            return (
-                torch.rand_like(lower_bound)
-                .mul(upper_bound - lower_bound)
-                .add(lower_bound)
-            )
+    def _distribution(self) -> distributions.Uniform:
+        lower_bound, upper_bound = self.get_params()
+        return distributions.Uniform(lower_bound, upper_bound, validate_args=False)
+
+    # The density is defined here, not by `torch.distributions.Uniform`: it
+    # includes the upper bound, and `log_prob` raises for values outside of the
+    # bounds instead of returning -inf.
 
     def pdf(self, sample):
+        self._check_sample_shape(sample)
         lower_bound, upper_bound = self.get_params()
-        if sample.size() != lower_bound.size():
-            raise ValueError("sample does not match with the distribution shape")
-
         inside = sample.ge(lower_bound) & sample.le(upper_bound)
         density = upper_bound.sub(lower_bound).reciprocal()
         # No in-place masking: `reciprocal` needs its output for the backward pass.
         return torch.where(inside, density, torch.zeros_like(density))
 
     def log_prob(self, sample):
+        self._check_sample_shape(sample)
         lower_bound, upper_bound = self.get_params()
-        if sample.size() != lower_bound.size():
-            raise ValueError("sample does not match with the distribution shape")
-
         inside = sample.ge(lower_bound) & sample.le(upper_bound)
         if not inside.all():
-            self.log.error(
-                "Encountered values outside of distribution. "
-                + "Can not compute log_prob."
-            )
             raise ValueError(
                 "Encountered values outside of distribution. "
                 + "Can not compute log_prob."
@@ -220,9 +208,6 @@ class Bernoulli(VariationalDistribution):
     # Not finished yet
     def __init__(self, probs=0.5):
         super().__init__()
-        self.log = logging.getLogger(
-            __name__[: __name__.rfind(".")] + "." + type(self).__name__
-        )
         self.probs = nn.Parameter(_as_tensor(probs))
 
 
@@ -230,8 +215,5 @@ class Beta(VariationalDistribution):
     # Not finished yet
     def __init__(self, concentration1=0.5, concentration2=0.5):
         super().__init__()
-        self.log = logging.getLogger(
-            __name__[: __name__.rfind(".")] + "." + type(self).__name__
-        )
         self.concentration1 = nn.Parameter(_as_tensor(concentration1))
         self.concentration2 = nn.Parameter(_as_tensor(concentration2))
