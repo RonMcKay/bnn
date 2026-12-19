@@ -171,3 +171,24 @@ def test_posteriors_with_default_arguments_do_not_share_parameters(
             first_parameter.add_(1.0)
         assert second_parameter.item() == value
         assert getattr(distribution_type(), name).item() == value
+
+
+def test_uniform_posterior_is_trainable_in_a_layer():
+    from bnn.layers.linear_layers import BLinear
+
+    lower_bound = torch.full((1, 2), -0.1)
+    upper_bound = torch.full((1, 2), 0.1)
+    posterior = Uniform(lower_bound=lower_bound, upper_bound=upper_bound)
+    layer = BLinear(
+        2, 1, weight_prior=PriorNormal(0.0, 1.0), weight_posterior=posterior, bias=False
+    )
+
+    loss = layer(torch.randn(3, 2)).sum() + layer.get_kl_div()
+    loss.backward()
+
+    assert torch.isfinite(posterior.lower_bound.grad).all()
+    assert torch.isfinite(posterior.upper_bound.grad).all()
+
+    bounded = Uniform(lower_bound=torch.zeros(1), upper_bound=torch.tensor([0.2]))
+    bounded.pdf(torch.tensor([0.1])).sum().backward()
+    assert bounded.upper_bound.grad.item() == pytest.approx(-1 / 0.2**2)

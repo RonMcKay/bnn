@@ -127,25 +127,18 @@ class Uniform(VariationalDistribution):
         if sample.size() != lower_bound.size():
             raise ValueError("sample does not match with the distribution shape")
 
-        under_lower_bound = sample.lt(lower_bound)
-        over_upper_bound = sample.gt(upper_bound)
-        pdf = upper_bound.sub(lower_bound).reciprocal()
-        pdf[under_lower_bound] = torch.tensor(0.0)
-        pdf[over_upper_bound] = torch.tensor(0.0)
-        return pdf
+        inside = sample.ge(lower_bound) & sample.le(upper_bound)
+        density = upper_bound.sub(lower_bound).reciprocal()
+        # No in-place masking: `reciprocal` needs its output for the backward pass.
+        return torch.where(inside, density, torch.zeros_like(density))
 
     def log_prob(self, sample):
         lower_bound, upper_bound = self.get_params()
         if sample.size() != lower_bound.size():
             raise ValueError("sample does not match with the distribution shape")
 
-        under_lower_bound = sample.lt(lower_bound)
-        over_upper_bound = sample.gt(upper_bound)
-        mask = (under_lower_bound + over_upper_bound) > 0
-        pdf = self.pdf(sample)
-        log_prob = torch.zeros_like(pdf)
-        log_prob[~mask] = pdf[~mask].log()
-        if mask.sum() > 0:
+        inside = sample.ge(lower_bound) & sample.le(upper_bound)
+        if not inside.all():
             self.log.error(
                 "Encountered values outside of distribution. "
                 + "Can not compute log_prob."
@@ -154,7 +147,7 @@ class Uniform(VariationalDistribution):
                 "Encountered values outside of distribution. "
                 + "Can not compute log_prob."
             )
-        return log_prob
+        return upper_bound.sub(lower_bound).log().neg()
 
     def get_params(self):
         return self.lower_bound, self.upper_bound
