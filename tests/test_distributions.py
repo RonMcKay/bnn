@@ -144,3 +144,30 @@ def test_prior_distributions_and_mixture():
     log_prob = mixture.log_prob(torch.tensor([0.0, 1.0]))
     assert log_prob.shape == torch.Size([2])
     assert torch.isfinite(log_prob).all()
+
+
+@pytest.mark.parametrize(
+    ("distribution_type", "expected"),
+    [
+        (DiagonalNormal, {"mean": 0.0, "rho": 0.0}),
+        (Uniform, {"lower_bound": 0.0, "upper_bound": 1.0}),
+        (Bernoulli, {"probs": 0.5}),
+        (Beta, {"concentration1": 0.5, "concentration2": 0.5}),
+    ],
+)
+def test_posteriors_with_default_arguments_do_not_share_parameters(
+    distribution_type, expected
+):
+    first = distribution_type()
+    second = distribution_type()
+
+    for name, value in expected.items():
+        first_parameter = getattr(first, name)
+        second_parameter = getattr(second, name)
+        assert first_parameter.dtype == torch.get_default_dtype()
+        assert first_parameter.item() == value
+
+        with torch.no_grad():
+            first_parameter.add_(1.0)
+        assert second_parameter.item() == value
+        assert getattr(distribution_type(), name).item() == value

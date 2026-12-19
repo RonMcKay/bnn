@@ -6,6 +6,14 @@ import torch.nn.functional as F
 from torch import nn
 
 
+def _as_tensor(value) -> torch.Tensor:
+    # Tensors are used as given, like `nn.Parameter` does. Numbers become a new
+    # tensor for every call, so distributions never share their parameters.
+    if isinstance(value, torch.Tensor):
+        return value
+    return torch.tensor(value, dtype=torch.get_default_dtype())
+
+
 class VariationalDistribution(nn.Module):
     def __init__(self):
         super().__init__()
@@ -38,13 +46,13 @@ class VariationalDistribution(nn.Module):
 
 
 class DiagonalNormal(VariationalDistribution):
-    def __init__(self, mean=torch.tensor(0.0), rho=torch.tensor(0.0)):
+    def __init__(self, mean=0.0, rho=0.0):
         super().__init__()
         self.log = logging.getLogger(
             __name__[: __name__.rfind(".")] + "." + type(self).__name__
         )
-        self.mean = nn.Parameter(mean)
-        self.rho = nn.Parameter(rho)
+        self.mean = nn.Parameter(_as_tensor(mean))
+        self.rho = nn.Parameter(_as_tensor(rho))
 
     def sample(self):
         if self._mean_sampling:
@@ -93,14 +101,14 @@ class DiagonalNormal(VariationalDistribution):
 
 
 class Uniform(VariationalDistribution):
-    def __init__(self, lower_bound=torch.tensor(0.0), upper_bound=torch.tensor(1.0)):
+    def __init__(self, lower_bound=0.0, upper_bound=1.0):
         super().__init__()
         self.log = logging.getLogger(
             __name__[: __name__.rfind(".")] + "." + type(self).__name__
         )
         self.log = logging.getLogger(__name__)
-        self.lower_bound = nn.Parameter(lower_bound)
-        self.upper_bound = nn.Parameter(upper_bound)
+        self.lower_bound = nn.Parameter(_as_tensor(lower_bound))
+        self.upper_bound = nn.Parameter(_as_tensor(upper_bound))
 
     def sample(self):
         if self._mean_sampling:
@@ -157,22 +165,20 @@ class Uniform(VariationalDistribution):
 
 class Bernoulli(VariationalDistribution):
     # Not finished yet
-    def __init__(self, probs=torch.tensor(0.5)):
+    def __init__(self, probs=0.5):
         super().__init__()
         self.log = logging.getLogger(
             __name__[: __name__.rfind(".")] + "." + type(self).__name__
         )
-        self.probs = nn.Parameter(probs)
+        self.probs = nn.Parameter(_as_tensor(probs))
 
 
 class Beta(VariationalDistribution):
     # Not finished yet
-    def __init__(
-        self, concentration1=torch.tensor(0.5), concentration2=torch.tensor(0.5)
-    ):
+    def __init__(self, concentration1=0.5, concentration2=0.5):
         super().__init__()
         self.log = logging.getLogger(
             __name__[: __name__.rfind(".")] + "." + type(self).__name__
         )
-        self.concentration1 = nn.Parameter(concentration1)
-        self.concentration2 = nn.Parameter(concentration2)
+        self.concentration1 = nn.Parameter(_as_tensor(concentration1))
+        self.concentration2 = nn.Parameter(_as_tensor(concentration2))
