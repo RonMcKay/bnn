@@ -36,7 +36,7 @@ jobs:
 
       # Same uv as the test jobs: it decides which Pythons count as released.
       - name: Install UV
-        uses: astral-sh/setup-uv@v10.0.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: "0.11.32"
           enable-cache: false
@@ -66,7 +66,7 @@ jobs:
           ref: ${{ inputs.ref }}
 
       - name: Install UV
-        uses: astral-sh/setup-uv@v10.0.1
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: "0.11.32"
           # Every job installs a different torch build; a shared cache would
