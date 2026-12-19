@@ -195,3 +195,18 @@ def test_bmodule_deprecated_drop_keyword_warns_once():
     assert layer.weight_posterior.rho is None
     assert layer.bias_posterior.rho is None
     assert layer.weight_posterior._mean_sampling is True
+
+
+def test_bmodule_configuration_methods_return_self_for_chaining():
+    model = Sequential(BLinear(2, 3), BConv1d(3, 1, kernel_size=1))
+
+    assert model.mean_sampling() is model
+    assert model.mean_sampling(enable=False) is model
+    assert model.drop_unused_parameters().drop_priors().eval() is model
+    assert all(name.endswith("mean") for name, _ in model.named_parameters())
+    assert model[0].weight_prior is None
+    assert model[0].weight_posterior._mean_sampling is True
+
+    layer = BLinear(2, 1)
+    with pytest.warns(DeprecationWarning):
+        assert layer.mean_sampling(drop_unused_parameters=True) is layer

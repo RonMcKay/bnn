@@ -1,6 +1,7 @@
 import logging
 import math
 import warnings
+from typing import Self
 
 import torch
 import torch.nn.functional as F
@@ -48,7 +49,7 @@ class VariationalDistribution(nn.Module):
 
     def mean_sampling(
         self, enable: bool = True, drop_unused_parameters: bool = False
-    ) -> None:
+    ) -> Self:
         """Enables or disables mean sampling: `sample` then returns the mean of the
         distribution instead of a random sample.
 
@@ -56,28 +57,35 @@ class VariationalDistribution(nn.Module):
             enable (bool): Whether to enable mean sampling. Defaults to True.
             drop_unused_parameters (bool): Deprecated, use
                 `drop_unused_parameters()` instead.
+
+        Returns:
+            Self: This distribution, so that calls can be chained.
         """
         if drop_unused_parameters:
             warnings.warn(_DROP_KEYWORD_DEPRECATION, DeprecationWarning, stacklevel=2)
             _check_drop_keyword(enable)
-            self.drop_unused_parameters()
-            return
+            return self.drop_unused_parameters()
         if not enable and self._has_dropped_parameters():
             raise RuntimeError(
                 f"Can not disable mean sampling of {self.__class__.__name__}: the "
                 "parameters it needs for random sampling were dropped."
             )
         self._mean_sampling = enable
+        return self
 
-    def drop_unused_parameters(self) -> None:
+    def drop_unused_parameters(self) -> Self:
         """Enables mean sampling for good and sets the parameters that are only
         needed for random sampling to None, which reduces the memory needed for
         deployment.
 
         This can not be undone: mean sampling can not be disabled afterwards.
+
+        Returns:
+            Self: This distribution, so that calls can be chained.
         """
         self._drop_unused_parameters()
         self._mean_sampling = True
+        return self
 
     def _drop_unused_parameters(self) -> None:
         raise NotImplementedError(

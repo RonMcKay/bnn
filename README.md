@@ -74,10 +74,11 @@ To prepare a model for deployment, drop what is only needed for random sampling
 and for training. This enables mean sampling for good and can not be undone:
 
 ```python
-model.drop_unused_parameters()  # also enables mean sampling
-model.drop_priors()
-model.eval()
+model = model.drop_unused_parameters().drop_priors().eval()
 ```
+
+Like `train()` and `eval()`, `mean_sampling()`, `drop_unused_parameters()` and
+`drop_priors()` return the model, so calls can be chained.
 
 # Acknowledgements
 

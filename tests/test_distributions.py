@@ -240,3 +240,16 @@ def test_deprecated_drop_keyword_of_posterior_mean_sampling():
     assert record[0].filename == __file__
     assert posterior.rho is None
     assert posterior._mean_sampling is True
+
+
+def test_posterior_configuration_methods_return_self_for_chaining():
+    posterior = DiagonalNormal(mean=torch.zeros(2), rho=torch.zeros(2))
+
+    assert posterior.mean_sampling() is posterior
+    assert posterior.mean_sampling(enable=False) is posterior
+    assert posterior.drop_unused_parameters() is posterior
+    assert posterior.rho is None
+
+    other = DiagonalNormal(mean=torch.zeros(2), rho=torch.zeros(2))
+    with pytest.warns(DeprecationWarning):
+        assert other.mean_sampling(drop_unused_parameters=True) is other
