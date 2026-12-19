@@ -16,6 +16,69 @@ pip install bnn-pytorch
 
 `bnn-pytorch` requires Python 3.11+ and PyTorch 2.0+, and is imported as `bnn`.
 
+# Usage
+
+`bnn` provides Bayesian versions of the PyTorch layers: `BLinear`, `BConv1d`,
+`BConv2d`, `BConvTranspose1d` and `BConvTranspose2d`. Each forward pass samples
+new weights from the layer's variational posterior. Build the model as a
+`BModule`, for example with `bnn.Sequential`, so that it collects the
+KL-Divergence of its layers. An existing `nn.Module` can be wrapped with
+`bnn.BayesNetWrapper`.
+
+```python
+from torch import nn
+
+import bnn
+
+model = bnn.Sequential(
+    bnn.BLinear(4, 32),
+    nn.ReLU(),
+    bnn.BLinear(32, 3),
+)
+```
+
+## Training and prediction
+
+`BayesNetTrainer` minimizes the likelihood cost plus the KL-Divergence, weighted
+per batch. `predict` averages several forward passes and returns, for
+classification, the mean class probabilities together with the aleatoric and
+epistemic uncertainty.
+
+```python
+from bnn.utils import BayesNetTrainer
+
+trainer = BayesNetTrainer(model, learning_rate=1e-3, task="classification")
+
+for epoch in range(10):
+    for batch_idx, (x, y) in enumerate(train_loader):
+        trainer.fit(x, y, batch_idx=batch_idx, total_batches=len(train_loader))
+
+probabilities, aleatoric, epistemic = trainer.predict(x, samples=10)
+```
+
+`batch_idx` starts at 0. See
+[`bnn/examples/fully_bayesian.py`](https://github.com/RonMcKay/bnn/blob/main/bnn/examples/fully_bayesian.py)
+for a complete example.
+
+## Mean sampling and deployment
+
+With mean sampling, every forward pass uses the posterior means instead of
+random weights, which makes the model deterministic:
+
+```python
+model.mean_sampling()  # use the posterior means
+model.mean_sampling(enable=False)  # sample random weights again
+```
+
+To prepare a model for deployment, drop what is only needed for random sampling
+and for training. This enables mean sampling for good and can not be undone:
+
+```python
+model.drop_unused_parameters()  # also enables mean sampling
+model.drop_priors()
+model.eval()
+```
+
 # Acknowledgements
 
 The following repositories were partly a basis for this package:
