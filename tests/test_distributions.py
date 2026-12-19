@@ -59,9 +59,18 @@ def test_diagonal_normal_sampling_and_density():
     with pytest.raises(ValueError):
         posterior.log_prob(torch.zeros(3))
 
-    posterior.mean_sampling(enable=False, drop_unused_parameters=True)
+    with pytest.raises(ValueError, match="only be dropped when enabling"):
+        posterior.mean_sampling(enable=False, drop_unused_parameters=True)
+    assert posterior.rho is not None
+
+    posterior.mean_sampling(drop_unused_parameters=True)
     assert posterior.rho is None
-    assert torch.equal(posterior.get_std(), torch.ones_like(mean))
+    assert torch.equal(posterior.sample(), mean)
+    with pytest.raises(RuntimeError, match="rho"):
+        posterior.get_std()
+    with pytest.raises(RuntimeError, match="were dropped"):
+        posterior.mean_sampling(enable=False)
+    assert torch.equal(posterior.sample(), mean)
 
 
 def test_uniform_sampling_and_density_contract():
@@ -203,3 +212,16 @@ def test_prior_repr_with_tensor_parameters():
     assert prior.extra_repr() == "mean=tensor(shape=(2, 3)), std=tensor(shape=(2, 3))"
     assert "DiagonalNormal(mean=tensor(shape=(2, 3))" in repr(layer)
     assert PriorNormal(mean=0.5, std=2.0).extra_repr() == "mean=0.5, std=2.0"
+
+
+def test_layer_mean_sampling_can_not_be_disabled_after_dropping_parameters():
+    from bnn.layers.linear_layers import BLinear
+
+    layer = BLinear(2, 1)
+    layer.mean_sampling(drop_unused_parameters=True)
+    layer.eval()
+    output = layer(torch.ones(1, 2))
+
+    with pytest.raises(RuntimeError, match="were dropped"):
+        layer.mean_sampling(enable=False)
+    assert torch.equal(layer(torch.ones(1, 2)), output)

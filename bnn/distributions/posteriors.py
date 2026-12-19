@@ -34,6 +34,15 @@ class VariationalDistribution(nn.Module):
     def mean_sampling(
         self, enable: bool = True, drop_unused_parameters: bool = False
     ) -> None:
+        if drop_unused_parameters and not enable:
+            raise ValueError(
+                "Unused parameters can only be dropped when enabling mean sampling."
+            )
+        if not enable and self._has_dropped_parameters():
+            raise RuntimeError(
+                f"Can not disable mean sampling of {self.__class__.__name__}: the "
+                "parameters it needs for random sampling were dropped."
+            )
         self._mean_sampling = enable
         if drop_unused_parameters:
             self._drop_unused_parameters()
@@ -43,6 +52,9 @@ class VariationalDistribution(nn.Module):
             "Dropping not used parameters is not implemented for "
             f"{self.__class__.__name__}"
         )
+
+    def _has_dropped_parameters(self) -> bool:
+        return False
 
 
 class DiagonalNormal(VariationalDistribution):
@@ -88,16 +100,21 @@ class DiagonalNormal(VariationalDistribution):
         )
 
     def get_std(self) -> torch.Tensor:
-        if self.rho is not None:
-            return F.softplus(self.rho) + 1e-6
-        else:
-            return torch.ones_like(self.mean)
+        if self.rho is None:
+            raise RuntimeError(
+                "The standard deviation is undefined: `rho` was dropped by "
+                "`mean_sampling(drop_unused_parameters=True)`."
+            )
+        return F.softplus(self.rho) + 1e-6
 
     def get_mean(self) -> torch.Tensor:
         return self.mean
 
     def _drop_unused_parameters(self) -> None:
         self.rho = None
+
+    def _has_dropped_parameters(self) -> bool:
+        return self.rho is None
 
 
 class Uniform(VariationalDistribution):

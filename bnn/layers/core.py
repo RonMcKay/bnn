@@ -60,7 +60,9 @@ class BModule(nn.Module):
             enable (bool): Wheter to enable mean sampling for posteriors.
                 Defaults to True.
             drop_unused_parameters (bool): If True, sets parameters that are not needed
-                during mean_sampling to None. This is a one-way operation!
+                during mean_sampling to None. This is a one-way operation: mean
+                sampling can not be disabled afterwards. Only allowed together
+                with `enable=True`.
         """
         self.apply(
             partial(
