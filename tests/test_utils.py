@@ -129,3 +129,35 @@ def test_regression_trainer_fit_predict_without_scheduling():
     assert isinstance(loss, float)
     assert prediction.shape == torch.Size([3, 1])
     assert uncertainty.shape == torch.Size([3, 1])
+
+
+class _RecordingCriterion:
+    def __init__(self):
+        self.klds = []
+
+    def __call__(self, outputs, target, kld, batch_idx, total_batches):
+        self.klds.append(kld.detach().clone())
+        return outputs.sum() * 0 + kld
+
+
+@pytest.mark.parametrize("samples", [1, 4])
+def test_trainer_fit_kl_does_not_scale_with_samples(samples):
+    layer = BLinear(
+        3,
+        2,
+        weight_prior=PriorNormal(0.0, 1.0),
+        bias_prior=PriorNormal(0.0, 1.0),
+    )
+    # Closed form KL, so it is the same for every sample.
+    expected = (
+        kldivergence(layer.weight_prior, layer.weight_posterior, None)
+        + kldivergence(layer.bias_prior, layer.bias_posterior, None)
+    ).detach()
+    criterion = _RecordingCriterion()
+    trainer = BayesNetTrainer(layer, crit=criterion, task="regression")
+
+    trainer.fit(
+        torch.randn(5, 3), torch.randn(5, 2), 0, total_batches=1, samples=samples
+    )
+
+    assert torch.allclose(criterion.klds[0], expected)

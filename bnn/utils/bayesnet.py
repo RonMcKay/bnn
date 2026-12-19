@@ -74,7 +74,9 @@ class BayesNetTrainer:
             outputs.append(out)
 
         outputs = torch.stack(outputs)
-        kl_total = self.net.get_kl_div()
+        # Every forward pass in training mode adds its KL estimate to the
+        # layers, so average them like the likelihood is averaged over samples.
+        kl_total = self.net.get_kl_div() / samples
 
         loss = self.crit(
             outputs=outputs,

@@ -28,6 +28,10 @@ class BModule(nn.Module):
     def get_kl_div(self) -> torch.Tensor:
         """
         Returns the aggregated KL-Divergence from this module and all it's submodules.
+
+        Every forward pass in training mode adds to it until `zero_kl_div` is
+        called, so after several forward passes divide by their number to get
+        the average.
         """
         module_klds = []
         # Note that `self.modules()` already includes the self module
