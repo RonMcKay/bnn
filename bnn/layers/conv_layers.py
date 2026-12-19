@@ -1,43 +1,55 @@
-import logging
-from typing import Optional
+from typing import Callable, Optional
 
 import torch
 import torch.nn.functional as F
 from torch.nn.modules.utils import _pair, _single
 
-from bnn.distributions.posteriors import DiagonalNormal, VariationalDistribution
-from bnn.distributions.priors import GaussianMixture, PriorDistribution
-from bnn.utils import kldivergence
+from bnn.distributions.posteriors import VariationalDistribution
+from bnn.distributions.priors import PriorDistribution
 
-from .core import BModule
+from .base import _BLayer
 
 
-class _BConvNd(BModule):
+class _BConvNd(_BLayer):
+    # The functional convolution, such as `F.conv2d`, set by each subclass.
+    _conv: Callable[..., torch.Tensor]
+
     def __init__(
         self,
         in_channels: int,
         out_channels: int,
-        kernel_size: int,
-        weight_prior: PriorDistribution,
-        weight_posterior: VariationalDistribution,
-        bias_prior: PriorDistribution,
-        bias_posterior: VariationalDistribution,
-        stride: int,
-        padding: int,
-        dilation: int,
+        kernel_size: tuple[int, ...],
+        weight_prior: Optional[PriorDistribution],
+        weight_posterior: Optional[VariationalDistribution],
+        bias_prior: Optional[PriorDistribution],
+        bias_posterior: Optional[VariationalDistribution],
+        stride: tuple[int, ...],
+        padding: tuple[int, ...],
+        dilation: tuple[int, ...],
         transposed: bool,
-        output_padding: int,
+        output_padding: tuple[int, ...],
         groups: int,
         bias: bool,
     ):
-        super().__init__()
-        self.log = logging.getLogger(
-            __name__[: __name__.rfind(".")] + "." + type(self).__name__
-        )
         if in_channels % groups != 0:
             raise ValueError("in_channels must be divisible by groups")
         if out_channels % groups != 0:
             raise ValueError("out_channels must be divisible by groups")
+
+        # Same weight layout as torch.nn.ConvNd / torch.nn.ConvTransposeNd.
+        if transposed:
+            weight_shape = (in_channels, out_channels // groups, *kernel_size)
+        else:
+            weight_shape = (out_channels, in_channels // groups, *kernel_size)
+
+        super().__init__(
+            weight_shape=weight_shape,
+            bias_shape=(out_channels,) if bias else None,
+            weight_prior=weight_prior,
+            weight_posterior=weight_posterior,
+            bias_prior=bias_prior,
+            bias_posterior=bias_posterior,
+        )
         self.in_channels = in_channels
         self.out_channels = out_channels
         self.kernel_size = kernel_size
@@ -47,13 +59,19 @@ class _BConvNd(BModule):
         self.transposed = transposed
         self.output_padding = output_padding
         self.groups = groups
-        self.bias = bias
-        self.weight_prior = weight_prior
-        self.weight_posterior = weight_posterior
-        self.bias_prior = bias_prior
-        self.bias_posterior = bias_posterior
 
-        self._init_default_distributions()
+    def _apply_layer(
+        self, x: torch.Tensor, weight: torch.Tensor, bias: Optional[torch.Tensor]
+    ) -> torch.Tensor:
+        return self._conv(
+            x,
+            weight=weight,
+            bias=bias,
+            stride=self.stride,
+            padding=self.padding,
+            dilation=self.dilation,
+            groups=self.groups,
+        )
 
     def extra_repr(self):
         s = "{in_channels}, {out_channels}, kernel_size={kernel_size}, stride={stride}"
@@ -69,53 +87,6 @@ class _BConvNd(BModule):
             s += ", bias=False"
 
         return s.format(**self.__dict__)
-
-    def _init_default_distributions(self):
-        # Same weight layout as torch.nn.ConvNd / torch.nn.ConvTransposeNd.
-        if self.transposed:
-            weight_shape = (
-                self.in_channels,
-                self.out_channels // self.groups,
-                *self.kernel_size,
-            )
-        else:
-            weight_shape = (
-                self.out_channels,
-                self.in_channels // self.groups,
-                *self.kernel_size,
-            )
-
-        # specify default priors and variational posteriors
-        dists = {
-            "weight_prior": GaussianMixture(sigma1=0.1, sigma2=0.0005, pi=0.75),
-            "weight_posterior": DiagonalNormal(
-                mean=torch.Tensor(*weight_shape).normal_(0, 0.1),
-                rho=torch.Tensor(*weight_shape).normal_(-5, 0.1),
-            ),
-        }
-        if self.bias:
-            dists["bias_prior"] = GaussianMixture(sigma1=0.1, sigma2=0.0005, pi=0.75)
-            dists["bias_posterior"] = DiagonalNormal(
-                mean=torch.Tensor(self.out_channels).normal_(0, 0.1),
-                rho=torch.Tensor(self.out_channels).normal_(-5, 0.1),
-            )
-
-        # specify all distributions that are not given by the user
-        # as the default distribution
-        for d in dists:
-            if getattr(self, d) is None:
-                setattr(self, d, dists[d])
-
-    def compute_kl_divergence(
-        self, weights: torch.Tensor, bias: Optional[torch.Tensor]
-    ) -> None:
-        self.kl_div = self.kl_div + kldivergence(
-            self.weight_prior, self.weight_posterior, weights
-        )
-        if bias is not None:
-            self.kl_div = self.kl_div + kldivergence(
-                self.bias_prior, self.bias_posterior, bias
-            )
 
 
 class BConv1d(_BConvNd):
@@ -152,6 +123,8 @@ class BConv1d(_BConvNd):
 
     """
 
+    _conv = staticmethod(F.conv1d)
+
     def __init__(
         self,
         in_channels,
@@ -168,9 +141,6 @@ class BConv1d(_BConvNd):
         bias=True,
         padding_mode="zeros",
     ):
-        self.log = logging.getLogger(
-            __name__[: __name__.rfind(".")] + "." + type(self).__name__
-        )
         kernel_size = _single(kernel_size)
         stride = _single(stride)
         padding = _single(padding)
@@ -191,29 +161,6 @@ class BConv1d(_BConvNd):
             groups,
             bias,
         )
-
-    def forward(self, x):
-        weights = self.weight_posterior.sample()
-
-        if self.bias:
-            bias = self.bias_posterior.sample()
-        else:
-            bias = None
-
-        out = F.conv1d(
-            x,
-            weight=weights,
-            bias=bias,
-            stride=self.stride,
-            padding=self.padding,
-            dilation=self.dilation,
-            groups=self.groups,
-        )
-
-        if self.training and self.compute_kl_divergence is not None:
-            self.compute_kl_divergence(weights=weights, bias=bias)
-
-        return out
 
 
 class BConv2d(_BConvNd):
@@ -249,6 +196,8 @@ class BConv2d(_BConvNd):
                                                   distribution. Default: ``None``
     """
 
+    _conv = staticmethod(F.conv2d)
+
     def __init__(
         self,
         in_channels,
@@ -264,9 +213,6 @@ class BConv2d(_BConvNd):
         groups=1,
         bias=True,
     ):
-        self.log = logging.getLogger(
-            __name__[: __name__.rfind(".")] + "." + type(self).__name__
-        )
         kernel_size = _pair(kernel_size)
         stride = _pair(stride)
         padding = _pair(padding)
@@ -288,67 +234,26 @@ class BConv2d(_BConvNd):
             bias,
         )
 
-    def forward(self, x):
-        weights = self.weight_posterior.sample()
 
-        if self.bias:
-            bias = self.bias_posterior.sample()
-        else:
-            bias = None
-
-        out = F.conv2d(
+class _BConvTransposeNd(_BConvNd):
+    def _apply_layer(
+        self, x: torch.Tensor, weight: torch.Tensor, bias: Optional[torch.Tensor]
+    ) -> torch.Tensor:
+        return self._conv(
             x,
-            weight=weights,
+            weight=weight,
             bias=bias,
             stride=self.stride,
             padding=self.padding,
+            output_padding=self.output_padding,
             dilation=self.dilation,
             groups=self.groups,
         )
 
-        if self.training and self.compute_kl_divergence is not None:
-            self.compute_kl_divergence(weights=weights, bias=bias)
-
-        return out
-
-
-class _BConvTransposeNd(_BConvNd):
-    def __init__(
-        self,
-        in_channels,
-        out_channels,
-        kernel_size,
-        weight_prior,
-        weight_posterior,
-        bias_prior,
-        bias_posterior,
-        stride,
-        padding,
-        dilation,
-        transposed,
-        output_padding,
-        groups,
-        bias,
-    ):
-        super().__init__(
-            in_channels,
-            out_channels,
-            kernel_size,
-            weight_prior,
-            weight_posterior,
-            bias_prior,
-            bias_posterior,
-            stride,
-            padding,
-            dilation,
-            transposed,
-            output_padding,
-            groups,
-            bias,
-        )
-
 
 class BConvTranspose1d(_BConvTransposeNd):
+    _conv = staticmethod(F.conv_transpose1d)
+
     def __init__(
         self,
         in_channels,
@@ -385,31 +290,10 @@ class BConvTranspose1d(_BConvTransposeNd):
             bias,
         )
 
-    def forward(self, x):
-        weights = self.weight_posterior.sample()
-
-        if self.bias:
-            bias = self.bias_posterior.sample()
-        else:
-            bias = None
-
-        out = F.conv_transpose1d(
-            x,
-            weight=weights,
-            bias=bias,
-            stride=self.stride,
-            padding=self.padding,
-            dilation=self.dilation,
-            groups=self.groups,
-        )
-
-        if self.training and self.compute_kl_divergence is not None:
-            self.compute_kl_divergence(weights=weights, bias=bias)
-
-        return out
-
 
 class BConvTranspose2d(_BConvTransposeNd):
+    _conv = staticmethod(F.conv_transpose2d)
+
     def __init__(
         self,
         in_channels,
@@ -445,26 +329,3 @@ class BConvTranspose2d(_BConvTransposeNd):
             groups,
             bias,
         )
-
-    def forward(self, x):
-        weights = self.weight_posterior.sample()
-
-        if self.bias:
-            bias = self.bias_posterior.sample()
-        else:
-            bias = None
-
-        out = F.conv_transpose2d(
-            x,
-            weight=weights,
-            bias=bias,
-            stride=self.stride,
-            padding=self.padding,
-            dilation=self.dilation,
-            groups=self.groups,
-        )
-
-        if self.training and self.compute_kl_divergence is not None:
-            self.compute_kl_divergence(weights=weights, bias=bias)
-
-        return out
