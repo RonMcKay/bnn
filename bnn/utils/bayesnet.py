@@ -21,14 +21,6 @@ def entropy(input, dim=1, eps=1e-16):
 
 
 def _parameter_groups(net: nn.Module, weight_decay: float) -> list[dict]:
-    """Splits the parameters of `net` into optimizer groups with and without
-    weight decay.
-
-    Weight decay pulls parameters towards zero. For parameters that set the
-    spread of a variational distribution, such as `rho` of DiagonalNormal,
-    that changes the variance instead of regularizing the weights, so they
-    get no weight decay.
-    """
     decay, no_decay, seen = [], [], set()
     for module in net.modules():
         no_decay_names = getattr(module, "_no_weight_decay", ())
@@ -102,8 +94,6 @@ class BayesNetTrainer:
             outputs.append(out)
 
         outputs = torch.stack(outputs)
-        # Every forward pass in training mode adds its KL estimate to the
-        # layers, so average them like the likelihood is averaged over samples.
         kl_total = self.net.get_kl_div() / samples
 
         loss = self.crit(
