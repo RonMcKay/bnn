@@ -14,11 +14,8 @@ def _default_prior() -> PriorDistribution:
     return GaussianMixture(sigma1=0.1, sigma2=0.0005, pi=0.75)
 
 
-def _default_posterior(shape: tuple[int, ...]) -> VariationalDistribution:
-    return DiagonalNormal(
-        mean=torch.empty(shape).normal_(0, 0.1),
-        rho=torch.empty(shape).normal_(-5, 0.1),
-    )
+def _default_posterior(mean: torch.Tensor) -> VariationalDistribution:
+    return DiagonalNormal(mean=mean, rho=torch.empty_like(mean).normal_(-5, 0.1))
 
 
 class _BLayer(BModule):
@@ -46,11 +43,13 @@ class _BLayer(BModule):
         if weight_prior is None:
             weight_prior = _default_prior()
         if weight_posterior is None:
-            weight_posterior = _default_posterior(weight_shape)
+            weight_posterior = _default_posterior(
+                torch.empty(weight_shape).normal_(0, 0.1)
+            )
         if self.bias and bias_prior is None:
             bias_prior = _default_prior()
         if self.bias and bias_posterior is None:
-            bias_posterior = _default_posterior(bias_shape)
+            bias_posterior = _default_posterior(torch.empty(bias_shape).normal_(0, 0.1))
 
         self.weight_prior = weight_prior
         self.weight_posterior = weight_posterior
