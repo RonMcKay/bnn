@@ -118,7 +118,7 @@ class BConv1d(_BConvNd):
                                                   takes a diagonal gaussian
                                                   distribution as variational
                                                   distribution. Default: ``None``
-
+        padding_mode (str): Only ``'zeros'`` is supported. Default: ``'zeros'``
     """
 
     _conv = staticmethod(F.conv1d)
@@ -139,6 +139,10 @@ class BConv1d(_BConvNd):
         bias=True,
         padding_mode="zeros",
     ):
+        if padding_mode != "zeros":
+            raise ValueError(
+                f"BConv1d only supports padding_mode='zeros', got {padding_mode!r}."
+            )
         kernel_size = _single(kernel_size)
         stride = _single(stride)
         padding = _single(padding)
