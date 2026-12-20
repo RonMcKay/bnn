@@ -108,3 +108,6 @@ major_version_zero = false
 # everything from its pre-releases.
 prerelease_offset = 1
 changelog_merge_prerelease = true
+# The default template, plus a BREAKING CHANGE section that also lists `type!:`
+# commits, not only those with a `BREAKING CHANGE:` footer.
+template = ".github/templates/CHANGELOG.md.j2"
