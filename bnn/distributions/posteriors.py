@@ -23,19 +23,11 @@ def _check_drop_keyword(enable: bool) -> None:
 
 
 class VariationalDistribution(nn.Module):
-    """Base class of the variational posteriors: learnable distributions that can
-    be sampled, with mean sampling.
+    """Base class of the variational posteriors.
 
-    A subclass implements `_distribution`, the matching `torch.distributions`
-    distribution built from its parameters. Sampling (reparameterized, so that
-    gradients reach the parameters), `log_prob`, `pdf` and the mean used by mean
-    sampling all come from it, and `kldivergence` uses the closed-form
-    KL-Divergence where torch has one.
-
-    Not every torch distribution has a mean: some raise `NotImplementedError`
-    (such as a `TransformedDistribution`), and some return NaN (such as
-    `Cauchy`). A subclass built on one of those overrides `_mean` with the value
-    that mean sampling should return.
+    A subclass implements `_distribution`, returning the matching
+    `torch.distributions` distribution. If that distribution has no mean, it also
+    overrides `_mean` for mean sampling.
     """
 
     def __init__(self):
@@ -52,7 +44,6 @@ class VariationalDistribution(nn.Module):
         )
 
     def _mean(self) -> torch.Tensor:
-        """The value returned by mean sampling."""
         try:
             return self._distribution().mean
         except NotImplementedError:
@@ -65,7 +56,6 @@ class VariationalDistribution(nn.Module):
     def _check_sample_shape(
         sample: torch.Tensor, distribution: distributions.Distribution
     ) -> None:
-        # From the shapes, not the mean, which not every distribution has.
         if sample.size() != distribution.batch_shape + distribution.event_shape:
             raise ValueError("sample does not match with the distribution shape")
 
@@ -158,7 +148,6 @@ class DiagonalNormal(VariationalDistribution):
         )
 
     def _mean(self) -> torch.Tensor:
-        # Works without `rho`, so also after `drop_unused_parameters()`.
         return self.get_mean()
 
     def get_std(self) -> torch.Tensor:
@@ -189,9 +178,7 @@ class Uniform(VariationalDistribution):
         lower_bound, upper_bound = self.get_params()
         return distributions.Uniform(lower_bound, upper_bound, validate_args=False)
 
-    # The density is defined here, not by `torch.distributions.Uniform`: it
-    # includes the upper bound, and `log_prob` raises for values outside of the
-    # bounds instead of returning -inf.
+    # Unlike torch, the upper bound is inside, and log_prob raises outside.
 
     def pdf(self, sample):
         self._check_sample_shape(sample, self._distribution())

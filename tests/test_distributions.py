@@ -285,7 +285,6 @@ def test_posteriors_match_torch_distributions():
     torch.testing.assert_close(posterior.log_prob(sample), reference.log_prob(sample))
     torch.testing.assert_close(posterior.pdf(sample), reference.log_prob(sample).exp())
 
-    # Sampling is reparameterized: gradients reach mean and rho.
     posterior.sample().sum().backward()
     assert posterior.mean.grad is not None
     assert posterior.rho.grad is not None
@@ -324,8 +323,6 @@ def test_priors_from_numbers_follow_the_default_dtype():
 
 
 class _LogNormalPosterior(VariationalDistribution):
-    """Built on a torch distribution without `.mean`."""
-
     def __init__(self):
         super().__init__()
         self.loc = nn.Parameter(torch.zeros(3))
@@ -341,7 +338,6 @@ def test_posterior_on_a_torch_distribution_without_mean():
     posterior = _LogNormalPosterior()
     sample = posterior.sample()
 
-    # Sampling, log_prob and its shape check do not need the mean.
     torch.testing.assert_close(
         posterior.log_prob(sample),
         torch.distributions.LogNormal(torch.zeros(3), 1.0).log_prob(sample),
@@ -349,7 +345,6 @@ def test_posterior_on_a_torch_distribution_without_mean():
     with pytest.raises(ValueError, match="shape"):
         posterior.log_prob(torch.ones(2))
 
-    # Mean sampling needs `_mean` to be overridden.
     posterior.mean_sampling()
     with pytest.raises(NotImplementedError, match="override `_mean`"):
         posterior.sample()

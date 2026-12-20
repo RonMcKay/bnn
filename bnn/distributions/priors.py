@@ -5,18 +5,14 @@ from ._utils import _as_tensor, _format_tensor
 
 
 def _as_buffer(value) -> torch.Tensor:
-    # A prior is fixed: its buffers never share storage or autograd history with
-    # the tensors they were built from.
     return _as_tensor(value).detach().clone()
 
 
 class PriorDistribution(nn.Module):
-    """Base class of the priors: fixed distributions that only need `log_prob`.
+    """Base class of the priors.
 
-    A subclass either implements `_distribution`, the matching
-    `torch.distributions` distribution, or overrides `log_prob`. With
-    `_distribution`, `kldivergence` also uses the closed-form KL-Divergence
-    where torch has one.
+    A subclass implements `_distribution`, returning the matching
+    `torch.distributions` distribution, or overrides `log_prob`.
     """
 
     def __init__(self):
@@ -63,7 +59,6 @@ class Laplace(PriorDistribution):
         self.register_buffer("std", _as_buffer(std))
 
     def _distribution(self) -> distributions.Laplace:
-        # `std` is the scale of the Laplace distribution.
         return distributions.Laplace(self.mean, self.std, validate_args=False)
 
 
@@ -83,11 +78,8 @@ class GaussianMixture(PriorDistribution):
         logprob1 = self.normal1.log_prob(value)
         logprob2 = self.normal2.log_prob(value)
 
-        # log(pi * p1 + (1 - pi) * p2), shifted by the larger log-density so that
-        # the small densities of the narrow component do not underflow. From
-        # https://github.com/JavierAntoran/Bayesian-Neural-Networks. This is
-        # faster with gradients than `torch.logaddexp`, which matters for the
-        # default prior.
+        # Shifted by the larger log-density, so that the narrow component does
+        # not underflow.
         max_logprob = torch.max(logprob1, logprob2)
         return (
             torch.log(

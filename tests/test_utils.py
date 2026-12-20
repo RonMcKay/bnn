@@ -85,14 +85,12 @@ def test_kldivergence_uses_the_closed_form_of_torch_where_it_exists():
     prior = PriorNormal(mean=0.1, std=0.7)
     sample = posterior.sample()
 
-    # Normal-Normal, by hand.
     sigma = posterior.get_std()
     expected = (
         torch.log(0.7 / sigma) + (sigma**2 + (posterior.mean - 0.1) ** 2) / 0.98 - 0.5
     ).sum()
     torch.testing.assert_close(kldivergence(prior, posterior, sample), expected)
 
-    # Uniform-Normal has a closed form too, so the sample is not used.
     uniform = Uniform(lower_bound=torch.tensor([-0.5]), upper_bound=torch.tensor([0.5]))
     expected = torch.distributions.kl_divergence(
         torch.distributions.Uniform(-0.5, 0.5), torch.distributions.Normal(0.1, 0.7)
@@ -112,7 +110,6 @@ def test_kldivergence_falls_back_to_monte_carlo_without_closed_form():
         posterior.log_prob(sample).sum() - mixture.log_prob(sample).sum(),
     )
 
-    # A user prior that only implements `log_prob` keeps working.
     class FlatPrior(PriorDistribution):
         def log_prob(self, sample):
             return torch.zeros_like(sample)

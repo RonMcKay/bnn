@@ -102,20 +102,14 @@ def kldivergence(
 ) -> torch.Tensor:
     """KL-Divergence of the posterior from the prior, summed over all elements.
 
-    It is computed in closed form where `torch.distributions` has one for the
-    pair, such as two normal distributions. Otherwise, for example with the
-    `GaussianMixture` prior, it is estimated by Monte Carlo from `sample`, a
-    sample of the posterior.
+    Uses the closed form where `torch.distributions` has one, and otherwise a
+    Monte Carlo estimate from `sample`.
     """
     try:
-        # The prior first: it is cheap to build, and the default prior has no
-        # torch counterpart, so the posterior is not built for nothing.
         prior_distribution = prior._distribution()
         posterior_distribution = posterior._distribution()
         return distributions.kl_divergence(
             posterior_distribution, prior_distribution
         ).sum()
     except NotImplementedError:
-        # A distribution without a torch counterpart, or a pair without a
-        # closed form.
         return posterior.log_prob(sample).sum() - prior.log_prob(sample).sum()
