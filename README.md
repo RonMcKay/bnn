@@ -88,6 +88,31 @@ model = model.drop_unused_parameters().drop_priors().eval()
 Like `train()` and `eval()`, `mean_sampling()`, `drop_unused_parameters()` and
 `drop_priors()` return the model, so calls can be chained.
 
+## Converting an existing model
+
+`bnn.convert` replaces the `nn.Linear`, `nn.Conv1d`, `nn.Conv2d`,
+`nn.ConvTranspose1d` and `nn.ConvTranspose2d` layers of a model, for example a
+pretrained one, by their Bayesian versions. The weights become the means of the
+posteriors, so with mean sampling the converted model gives the same outputs.
+Other modules, such as normalization layers and `nn.MultiheadAttention`, stay as
+they are.
+
+```python
+from torchvision.models import resnet50
+
+from bnn.distributions.priors import DiagonalNormal
+
+model = bnn.convert(
+    resnet50(weights="IMAGENET1K_V2"),
+    prior=lambda weight: DiagonalNormal(weight, 0.01),
+)
+```
+
+The `prior` keeps the model close to the pretrained weights; without it, the
+layers get their default prior, centered at zero. To convert only some layers,
+pass `include`, for example `include=lambda name, module: name == "fc"` for a
+Bayesian last layer.
+
 # Acknowledgements
 
 The following repositories were partly a basis for this package:

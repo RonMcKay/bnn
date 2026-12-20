@@ -14,11 +14,12 @@ def _default_prior() -> PriorDistribution:
     return GaussianMixture(sigma1=0.1, sigma2=0.0005, pi=0.75)
 
 
+def _posterior_around(mean: torch.Tensor) -> VariationalDistribution:
+    return DiagonalNormal(mean=mean, rho=torch.empty_like(mean).normal_(-5, 0.1))
+
+
 def _default_posterior(shape: tuple[int, ...]) -> VariationalDistribution:
-    return DiagonalNormal(
-        mean=torch.empty(shape).normal_(0, 0.1),
-        rho=torch.empty(shape).normal_(-5, 0.1),
-    )
+    return _posterior_around(torch.empty(shape).normal_(0, 0.1))
 
 
 class _BLayer(BModule):

@@ -6,6 +6,7 @@ try:
 except PackageNotFoundError:  # running from a source tree that is not installed
     __version__ = "0.0.0+unknown"
 
+from .convert import convert  # noqa: E402, F401
 from .layers import (  # noqa: E402, F401
     BConv1d,
     BConv2d,
