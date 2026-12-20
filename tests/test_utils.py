@@ -2,12 +2,13 @@ import pytest
 import torch
 from torch import nn
 
-from bnn.distributions.posteriors import DiagonalNormal
+from bnn.distributions.posteriors import DiagonalNormal, Uniform
 from bnn.distributions.priors import (
     DiagonalNormal as PriorNormal,
 )
 from bnn.distributions.priors import (
     GaussianMixture,
+    PriorDistribution,
 )
 from bnn.layers.linear_layers import BLinear
 from bnn.utils import (
@@ -74,6 +75,48 @@ def test_kldivergence_closed_form_and_generic_path():
     generic = kldivergence(generic_prior, posterior, sample)
     assert generic.shape == torch.Size([])
     assert torch.isfinite(generic)
+
+
+def test_kldivergence_uses_the_closed_form_of_torch_where_it_exists():
+    posterior = DiagonalNormal(
+        mean=torch.tensor([0.0, 0.5]),
+        rho=torch.tensor([0.0, -1.0]),
+    )
+    prior = PriorNormal(mean=0.1, std=0.7)
+    sample = posterior.sample()
+
+    sigma = posterior.get_std()
+    expected = (
+        torch.log(0.7 / sigma) + (sigma**2 + (posterior.mean - 0.1) ** 2) / 0.98 - 0.5
+    ).sum()
+    torch.testing.assert_close(kldivergence(prior, posterior, sample), expected)
+
+    uniform = Uniform(lower_bound=torch.tensor([-0.5]), upper_bound=torch.tensor([0.5]))
+    expected = torch.distributions.kl_divergence(
+        torch.distributions.Uniform(-0.5, 0.5), torch.distributions.Normal(0.1, 0.7)
+    ).sum()
+    torch.testing.assert_close(
+        kldivergence(prior, uniform, uniform.sample()), expected.reshape(())
+    )
+
+
+def test_kldivergence_falls_back_to_monte_carlo_without_closed_form():
+    posterior = DiagonalNormal(mean=torch.zeros(3), rho=torch.zeros(3))
+    sample = posterior.sample()
+
+    mixture = GaussianMixture(sigma1=0.1, sigma2=0.5, pi=0.75)
+    torch.testing.assert_close(
+        kldivergence(mixture, posterior, sample),
+        posterior.log_prob(sample).sum() - mixture.log_prob(sample).sum(),
+    )
+
+    class FlatPrior(PriorDistribution):
+        def log_prob(self, sample):
+            return torch.zeros_like(sample)
+
+    torch.testing.assert_close(
+        kldivergence(FlatPrior(), posterior, sample), posterior.log_prob(sample).sum()
+    )
 
 
 def test_entropy_sequential_and_wrapper():

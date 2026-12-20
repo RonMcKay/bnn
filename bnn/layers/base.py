@@ -11,7 +11,6 @@ from .core import BModule
 
 
 def _default_prior() -> PriorDistribution:
-    """The scale mixture prior from 'Weight Uncertainty in Neural Networks'."""
     return GaussianMixture(sigma1=0.1, sigma2=0.0005, pi=0.75)
 
 
@@ -25,21 +24,8 @@ def _default_posterior(shape: tuple[int, ...]) -> VariationalDistribution:
 class _BLayer(BModule):
     """Base class for Bayesian layers with a weight and an optional bias.
 
-    It holds the priors and variational posteriors of the weight and the bias,
-    fills in the defaults for the ones that are not given, and implements
-    `forward`: sample the weight and the bias, apply the layer with them, and add
-    their KL-Divergence while training.
-
-    A subclass only implements `_apply_layer`, the deterministic operation for a
-    given weight and bias, such as `F.linear`.
-
-    Args:
-        weight_shape: Shape of the weight, as in the matching torch layer.
-        bias_shape: Shape of the bias, or ``None`` for a layer without bias.
-        weight_prior, weight_posterior, bias_prior, bias_posterior: The
-            distributions to use. Each one that is ``None`` gets the default: the
-            scale mixture prior from 'Weight Uncertainty in Neural Networks', and a
-            diagonal normal posterior.
+    A subclass implements `_apply_layer`, the operation for a given weight and
+    bias, such as `F.linear`. A `bias_shape` of ``None`` means no bias.
     """
 
     def __init__(
@@ -57,8 +43,6 @@ class _BLayer(BModule):
         )
         self.bias = bias_shape is not None
 
-        # Defaults are only created for what is not given, so a given
-        # distribution does not draw random numbers for a default it replaces.
         if weight_prior is None:
             weight_prior = _default_prior()
         if weight_posterior is None:
@@ -95,7 +79,6 @@ class _BLayer(BModule):
 
         out = self._apply_layer(x, weights, bias)
 
-        # `drop_priors` sets `compute_kl_divergence` to None.
         if self.training and self.compute_kl_divergence is not None:
             self.compute_kl_divergence(weights=weights, bias=bias)
 

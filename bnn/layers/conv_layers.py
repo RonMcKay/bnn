@@ -11,7 +11,6 @@ from .base import _BLayer
 
 
 class _BConvNd(_BLayer):
-    # The functional convolution, such as `F.conv2d`, set by each subclass.
     _conv: Callable[..., torch.Tensor]
 
     def __init__(
@@ -36,7 +35,6 @@ class _BConvNd(_BLayer):
         if out_channels % groups != 0:
             raise ValueError("out_channels must be divisible by groups")
 
-        # Same weight layout as torch.nn.ConvNd / torch.nn.ConvTransposeNd.
         if transposed:
             weight_shape = (in_channels, out_channels // groups, *kernel_size)
         else:

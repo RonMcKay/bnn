@@ -1,41 +1,46 @@
-import math
-
 import torch
-from torch import nn
+from torch import distributions, nn
+
+from ._utils import _as_tensor, _format_tensor
 
 
-def _format_tensor(value: torch.Tensor) -> str:
-    if value.numel() == 1:
-        return str(round(value.item(), 5))
-    return f"tensor(shape={tuple(value.shape)})"
+def _as_buffer(value) -> torch.Tensor:
+    return _as_tensor(value).detach().clone()
 
 
 class PriorDistribution(nn.Module):
+    """Base class of the priors.
+
+    A subclass implements `_distribution`, returning the matching
+    `torch.distributions` distribution, or overrides `log_prob`.
+    """
+
     def __init__(self):
         super().__init__()
 
-    def log_prob(self, sample):
+    def _distribution(self) -> distributions.Distribution:
         raise NotImplementedError(
-            "Logarithmic probability density function has to be implemented!"
+            f"{self.__class__.__name__} has no torch.distributions counterpart."
         )
+
+    def log_prob(self, sample):
+        try:
+            distribution = self._distribution()
+        except NotImplementedError:
+            raise NotImplementedError(
+                "Logarithmic probability density function has to be implemented!"
+            ) from None
+        return distribution.log_prob(sample)
 
 
 class DiagonalNormal(PriorDistribution):
     def __init__(self, mean=0, std=1):
         super().__init__()
-        if not isinstance(mean, torch.FloatTensor):
-            mean = torch.tensor(mean, dtype=torch.float32)
-        if not isinstance(std, torch.FloatTensor):
-            std = torch.tensor(std, dtype=torch.float32)
-        self.register_buffer("mean", mean.clone())
-        self.register_buffer("std", std.clone())
+        self.register_buffer("mean", _as_buffer(mean))
+        self.register_buffer("std", _as_buffer(std))
 
-    def log_prob(self, sample):
-        return (
-            torch.tensor(2.0 * math.pi).log() * (-0.5)
-            - self.std.log()
-            + ((sample - self.mean) / self.std) ** 2 * (-0.5)
-        )
+    def _distribution(self) -> distributions.Normal:
+        return distributions.Normal(self.mean, self.std, validate_args=False)
 
     def get_std(self):
         return self.std
@@ -50,15 +55,11 @@ class DiagonalNormal(PriorDistribution):
 class Laplace(PriorDistribution):
     def __init__(self, mean, std):
         super().__init__()
-        if not isinstance(mean, torch.FloatTensor):
-            mean = torch.tensor(mean, dtype=torch.float32)
-        if not isinstance(std, torch.FloatTensor):
-            std = torch.tensor(std, dtype=torch.float32)
-        self.register_buffer("mean", mean.clone())
-        self.register_buffer("std", std.clone())
+        self.register_buffer("mean", _as_buffer(mean))
+        self.register_buffer("std", _as_buffer(std))
 
-    def log_prob(self, sample):
-        return sample.sub(self.mean).abs().div(self.std).neg() - self.std.mul(2).log()
+    def _distribution(self) -> distributions.Laplace:
+        return distributions.Laplace(self.mean, self.std, validate_args=False)
 
 
 class GaussianMixture(PriorDistribution):
@@ -68,9 +69,7 @@ class GaussianMixture(PriorDistribution):
 
     def __init__(self, sigma1, sigma2, pi, mu1=0, mu2=0):
         super().__init__()
-        if not isinstance(pi, torch.FloatTensor):
-            pi = torch.tensor(pi, dtype=torch.float32)
-        self.register_buffer("pi", pi.clone())
+        self.register_buffer("pi", _as_buffer(pi))
 
         self.normal1 = DiagonalNormal(mean=mu1, std=sigma1)
         self.normal2 = DiagonalNormal(mean=mu2, std=sigma2)
@@ -79,13 +78,9 @@ class GaussianMixture(PriorDistribution):
         logprob1 = self.normal1.log_prob(value)
         logprob2 = self.normal2.log_prob(value)
 
-        # Numerical stability trick -> unnormalising logprobs will underflow otherwise
-        # from: https://github.com/JavierAntoran/Bayesian-Neural-Networks
+        # Shifted by the larger log-density, so that the narrow component does
+        # not underflow.
         max_logprob = torch.max(logprob1, logprob2)
-        # normalised_probs = self.pi * torch.exp(logprob1 - max_logprob) \
-        #     + (1-self.pi) * torch.exp(logprob2 - max_logprob)
-        # logprob = torch.log(normalised_probs) + max_logprob
-        # return logprob
         return (
             torch.log(
                 self.pi * torch.exp(logprob1 - max_logprob)

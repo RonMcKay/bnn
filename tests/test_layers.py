@@ -245,8 +245,6 @@ def test_bmodule_configuration_methods_return_self_for_chaining():
     ],
 )
 def test_layers_with_mean_sampling_match_torch(layer, reference, input_shape):
-    # With mean sampling a Bayesian layer is its torch layer with the posterior
-    # means as weights, so every layer argument must reach the operation.
     layer.mean_sampling()
     with torch.no_grad():
         reference.weight.copy_(layer.weight_posterior.mean)
@@ -274,8 +272,6 @@ def test_given_distributions_replace_the_defaults_without_drawing_them():
 
 
 class _BScale(_BLayer):
-    """A minimal custom layer: scales each feature by a Bayesian weight."""
-
     def __init__(self, features: int):
         super().__init__(weight_shape=(features,), bias_shape=(features,))
 
