@@ -206,16 +206,29 @@ class Uniform(VariationalDistribution):
         pass
 
 
+def _warn_unfinished(name: str) -> None:
+    warnings.warn(
+        f"`{name}` is deprecated and will be removed in 2.0. It was never finished "
+        "and can not be sampled.",
+        DeprecationWarning,
+        stacklevel=3,
+    )
+
+
 class Bernoulli(VariationalDistribution):
-    # Not finished yet
+    """Deprecated: unfinished, can not be sampled, and removed in 2.0."""
+
     def __init__(self, probs=0.5):
+        _warn_unfinished("Bernoulli")
         super().__init__()
         self.probs = nn.Parameter(_as_tensor(probs))
 
 
 class Beta(VariationalDistribution):
-    # Not finished yet
+    """Deprecated: unfinished, can not be sampled, and removed in 2.0."""
+
     def __init__(self, concentration1=0.5, concentration2=0.5):
+        _warn_unfinished("Beta")
         super().__init__()
         self.concentration1 = nn.Parameter(_as_tensor(concentration1))
         self.concentration2 = nn.Parameter(_as_tensor(concentration2))
