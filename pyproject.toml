@@ -104,3 +104,7 @@ name = "cz_conventional_commits"
 version_provider = "scm"
 tag_format = "v$version"
 major_version_zero = false
+# Pre-releases count from 1 (2.0.0rc1), and the final release's notes include
+# everything from its pre-releases.
+prerelease_offset = 1
+changelog_merge_prerelease = true

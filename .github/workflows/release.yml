@@ -1,9 +1,16 @@
-# Manual release of one chosen commit on main.
+# Manual release of one chosen commit on main or on a maintenance branch N.x.
 #
-# Actions > Release > Run workflow, then enter the commit (default: main).
-# The version comes from the conventional commits since the last v* tag,
-# unless an increment is forced. A release only adds the tag vX.Y.Z to that
-# commit: nothing is committed to main, so newer commits on main do not matter.
+# Actions > Release > Run workflow (always from main), then enter the commit
+# or branch (default: main). The version comes from the conventional commits
+# since the last v* tag reachable from that commit, unless an increment is
+# forced. A pre-release (alpha, beta or rc) gets a version like 2.0.0rc1 and
+# is marked as such on GitHub; pip only installs it when asked for. A release
+# only adds the tag vX.Y.Z to that commit: nothing is committed, so newer
+# commits on the branch do not matter.
+#
+# Maintenance: create N.x from the last N.* tag (git branch 1.x v1.1.0), then
+# backport fixes to it with `git cherry-pick -x`. Its releases are never marked
+# as the latest GitHub release.
 #
 # Steps: validate the commit -> lint -> build and test the wheel -> full
 # compatibility matrix -> push tag + GitHub release -> publish to PyPI.
@@ -16,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Commit SHA (or branch) on main to release
+        description: Commit SHA or branch to release (main or a maintenance branch N.x)
         type: string
         default: main
       increment:
@@ -28,6 +35,15 @@ on:
           - minor
           - major
         default: auto
+      prerelease:
+        description: Pre-release type (none = final release)
+        type: choice
+        options:
+          - none
+          - alpha
+          - beta
+          - rc
+        default: none
       dry-run:
         description: Run all checks and build, but do not tag or publish
         type: boolean
@@ -51,6 +67,8 @@ jobs:
       sha: ${{ steps.plan.outputs.sha }}
       tag: ${{ steps.plan.outputs.tag }}
       version: ${{ steps.plan.outputs.version }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+      latest: ${{ steps.plan.outputs.latest }}
     steps:
       - name: Check out the commit to release
         uses: actions/checkout@v7
@@ -72,7 +90,8 @@ jobs:
         id: plan
         env:
           INCREMENT: ${{ inputs.increment }}
-        run: .github/scripts/plan_release.sh "$INCREMENT"
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: .github/scripts/plan_release.sh "$INCREMENT" "$PRERELEASE"
 
       # Local only: lets hatch-vcs stamp the version and commitizen write the
       # notes. The release job pushes the tag once everything has passed.
@@ -86,17 +105,28 @@ jobs:
           TAG: ${{ steps.plan.outputs.tag }}
           SHA: ${{ steps.plan.outputs.sha }}
           PREVIOUS: ${{ steps.plan.outputs.previous }}
+          BRANCH: ${{ steps.plan.outputs.branch }}
+          PRERELEASE: ${{ steps.plan.outputs.prerelease }}
+          LATEST: ${{ steps.plan.outputs.latest }}
         run: |
-          echo "::notice title=Release plan::$TAG from $SHA (previous: ${PREVIOUS:-none}, dry run: ${{ inputs.dry-run }})"
-          uv run --no-sync cz changelog --dry-run "$TAG" > release-notes.md
+          echo "::notice title=Release plan::$TAG from $SHA on $BRANCH (previous: ${PREVIOUS:-none}, pre-release: $PRERELEASE, latest: $LATEST, dry run: ${{ inputs.dry-run }})"
+          # `cz changelog <tag>` is empty for a final release after pre-releases,
+          # so take the newest section of the full changelog instead. Both files
+          # stay outside the checkout, which `uv build` would put into the sdist.
+          notes="$RUNNER_TEMP/release-notes.md"
+          uv run --no-sync cz changelog --dry-run > "$RUNNER_TEMP/changelog.md"
+          awk 'NR > 1 && /^## / {exit} {print}' "$RUNNER_TEMP/changelog.md" > "$notes"
+          grep -qF "## $TAG " "$notes" ||
+            { echo "::error::The newest changelog section is not $TAG."; exit 1; }
           {
             echo "### Release plan"
             echo
             echo "- Version: \`$TAG\` (previous: \`${PREVIOUS:-none}\`)"
-            echo "- Commit: \`$SHA\`"
+            echo "- Commit: \`$SHA\` on \`$BRANCH\`"
+            echo "- Pre-release: \`$PRERELEASE\`, latest release: \`$LATEST\`"
             echo "- Dry run: \`${{ inputs.dry-run }}\`"
             echo
-            cat release-notes.md
+            cat "$notes"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run Ruff formatter check
@@ -130,7 +160,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: release-notes
-          path: release-notes.md
+          path: ${{ runner.temp }}/release-notes.md
           if-no-files-found: error
 
   compatibility:
@@ -184,9 +214,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.prepare.outputs.tag }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          LATEST: ${{ needs.prepare.outputs.latest }}
         run: >-
           gh release create "$TAG" dist/*
           --verify-tag --title "$TAG" --notes-file release-notes.md
+          --prerelease="$PRERELEASE" --latest="$LATEST"
 
   publish:
     name: publish-to-pypi

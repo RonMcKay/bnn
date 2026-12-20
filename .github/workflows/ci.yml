@@ -5,10 +5,12 @@ on:
     branches:
       - main
       - dev
+      - "[0-9]+.x"
   push:
     branches:
       - main
       - dev
+      - "[0-9]+.x"
 
 permissions:
   contents: read
