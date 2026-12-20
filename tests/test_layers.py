@@ -136,6 +136,12 @@ def test_convolution_layers_without_bias_and_group_validation():
         BConv1d(2, 3, kernel_size=3, groups=2)
 
 
+@pytest.mark.parametrize("padding_mode", ["reflect", "replicate", "circular"])
+def test_bconv1d_rejects_unsupported_padding_modes(padding_mode):
+    with pytest.raises(ValueError, match=f"got '{padding_mode}'"):
+        BConv1d(1, 1, kernel_size=3, padding=1, padding_mode=padding_mode)
+
+
 def test_bmodule_mean_sampling_and_drop_priors():
     layer = BLinear(2, 1)
     layer.mean_sampling()
