@@ -136,10 +136,10 @@ def test_prior_distributions_and_mixture():
     assert prior.log_prob(torch.tensor(0.0)).shape == torch.Size([])
     assert tensor_prior.log_prob(sample).shape == sample.shape
 
-    laplace = Laplace(mean=0.0, std=2.0)
+    laplace = Laplace(mean=0.0, scale=2.0)
     tensor_laplace = Laplace(
         mean=torch.tensor([0.0]),
-        std=torch.tensor([2.0]),
+        scale=torch.tensor([2.0]),
     )
     assert torch.isfinite(laplace.log_prob(torch.tensor([0.0]))).all()
     assert tensor_laplace.log_prob(torch.tensor([0.0])).shape == torch.Size([1])
@@ -265,7 +265,7 @@ def test_priors_match_torch_distributions():
         torch.distributions.Normal(0.5, 2.0).log_prob(sample),
     )
     torch.testing.assert_close(
-        Laplace(mean=0.5, std=2.0).log_prob(sample),
+        Laplace(mean=0.5, scale=2.0).log_prob(sample),
         torch.distributions.Laplace(0.5, 2.0).log_prob(sample),
     )
 
@@ -348,3 +348,26 @@ def test_posterior_on_a_torch_distribution_without_mean():
     posterior.mean_sampling()
     with pytest.raises(NotImplementedError, match="override `_mean`"):
         posterior.sample()
+
+
+def test_laplace_std_is_a_deprecated_name_of_scale():
+    with pytest.warns(DeprecationWarning, match="Use `scale`"):
+        laplace = Laplace(mean=0.0, std=2.0)
+    assert laplace.scale == 2.0
+    with pytest.warns(DeprecationWarning):
+        assert laplace.std == 2.0
+    assert Laplace(0.0, 2.0).scale == 2.0
+
+    with pytest.raises(ValueError, match="only `scale`"):
+        Laplace(mean=0.0, scale=1.0, std=2.0)
+    with pytest.raises(TypeError, match="scale"):
+        Laplace(mean=0.0)
+
+
+def test_laplace_loads_state_dicts_with_std():
+    laplace = Laplace(mean=0.0, scale=1.0)
+    laplace.load_state_dict({"mean": torch.tensor(0.5), "std": torch.tensor(2.0)})
+
+    assert laplace.mean == 0.5
+    assert laplace.scale == 2.0
+    assert "scale=2.0" in laplace.extra_repr()

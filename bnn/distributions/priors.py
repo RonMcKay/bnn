@@ -1,3 +1,5 @@
+import warnings
+
 import torch
 from torch import distributions, nn
 
@@ -52,14 +54,41 @@ class DiagonalNormal(PriorDistribution):
         return f"mean={_format_tensor(self.mean)}, std={_format_tensor(self.std)}"
 
 
+_LAPLACE_STD_DEPRECATION = (
+    "`Laplace(std=...)` is deprecated and will be removed in 2.0. The value is the "
+    "scale of the Laplace distribution, not its standard deviation. Use `scale` "
+    "instead."
+)
+
+
 class Laplace(PriorDistribution):
-    def __init__(self, mean, std):
+    def __init__(self, mean, scale=None, *, std=None):
         super().__init__()
+        if std is not None:
+            if scale is not None:
+                raise ValueError("Pass only `scale`, `std` is its deprecated name.")
+            warnings.warn(_LAPLACE_STD_DEPRECATION, DeprecationWarning, stacklevel=2)
+            scale = std
+        if scale is None:
+            raise TypeError("Laplace() missing required argument: 'scale'")
         self.register_buffer("mean", _as_buffer(mean))
-        self.register_buffer("std", _as_buffer(std))
+        self.register_buffer("scale", _as_buffer(scale))
+
+    @property
+    def std(self) -> torch.Tensor:
+        warnings.warn(_LAPLACE_STD_DEPRECATION, DeprecationWarning, stacklevel=2)
+        return self.scale
+
+    def _load_from_state_dict(self, state_dict, prefix, *args, **kwargs):
+        if prefix + "std" in state_dict and prefix + "scale" not in state_dict:
+            state_dict[prefix + "scale"] = state_dict.pop(prefix + "std")
+        super()._load_from_state_dict(state_dict, prefix, *args, **kwargs)
 
     def _distribution(self) -> distributions.Laplace:
-        return distributions.Laplace(self.mean, self.std, validate_args=False)
+        return distributions.Laplace(self.mean, self.scale, validate_args=False)
+
+    def extra_repr(self):
+        return f"mean={_format_tensor(self.mean)}, scale={_format_tensor(self.scale)}"
 
 
 class GaussianMixture(PriorDistribution):
