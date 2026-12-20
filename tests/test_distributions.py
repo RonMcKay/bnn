@@ -105,12 +105,14 @@ def test_uniform_sampling_and_density_contract():
     assert posterior.get_params()[0] is posterior.lower_bound
 
 
-def test_incomplete_posterior_types_register_parameters():
-    bernoulli = Bernoulli(probs=torch.tensor(0.25))
-    beta = Beta(
-        concentration1=torch.tensor(1.0),
-        concentration2=torch.tensor(2.0),
-    )
+def test_unfinished_posterior_types_are_deprecated():
+    with pytest.warns(DeprecationWarning, match="`Bernoulli` is deprecated"):
+        bernoulli = Bernoulli(probs=torch.tensor(0.25))
+    with pytest.warns(DeprecationWarning, match="`Beta` is deprecated"):
+        beta = Beta(
+            concentration1=torch.tensor(1.0),
+            concentration2=torch.tensor(2.0),
+        )
 
     assert torch.equal(bernoulli.probs.detach(), torch.tensor(0.25))
     assert torch.equal(beta.concentration1.detach(), torch.tensor(1.0))
@@ -156,6 +158,7 @@ def test_prior_distributions_and_mixture():
     assert torch.isfinite(log_prob).all()
 
 
+@pytest.mark.filterwarnings("ignore:`(Bernoulli|Beta)` is deprecated")
 @pytest.mark.parametrize(
     ("distribution_type", "expected"),
     [
