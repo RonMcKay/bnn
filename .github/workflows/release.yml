@@ -105,19 +105,17 @@ jobs:
           TAG: ${{ steps.plan.outputs.tag }}
           SHA: ${{ steps.plan.outputs.sha }}
           PREVIOUS: ${{ steps.plan.outputs.previous }}
+          PREVIOUS_FINAL: ${{ steps.plan.outputs.previous_final }}
           BRANCH: ${{ steps.plan.outputs.branch }}
           PRERELEASE: ${{ steps.plan.outputs.prerelease }}
           LATEST: ${{ steps.plan.outputs.latest }}
         run: |
           echo "::notice title=Release plan::$TAG from $SHA on $BRANCH (previous: ${PREVIOUS:-none}, pre-release: $PRERELEASE, latest: $LATEST, dry run: ${{ inputs.dry-run }})"
-          # `cz changelog <tag>` is empty for a final release after pre-releases,
-          # so take the newest section of the full changelog instead. Both files
-          # stay outside the checkout, which `uv build` would put into the sdist.
+          # Everything since the previous final release, so a final release's
+          # notes include its pre-releases. Outside the checkout, because
+          # `uv build` would put the file into the sdist.
           notes="$RUNNER_TEMP/release-notes.md"
-          uv run --no-sync cz changelog --dry-run > "$RUNNER_TEMP/changelog.md"
-          awk 'NR > 1 && /^## / {exit} {print}' "$RUNNER_TEMP/changelog.md" > "$notes"
-          grep -qF "## $TAG " "$notes" ||
-            { echo "::error::The newest changelog section is not $TAG."; exit 1; }
+          uv run --no-sync cz changelog --dry-run ${PREVIOUS_FINAL:+--start-rev "$PREVIOUS_FINAL"} > "$notes"
           {
             echo "### Release plan"
             echo

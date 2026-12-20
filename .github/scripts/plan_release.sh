@@ -13,8 +13,8 @@
 # N.* versions.
 #
 # Environment: REMOTE (default origin), the remote that holds the branches.
-# Writes sha, previous, version, tag, branch, prerelease and latest to
-# $GITHUB_OUTPUT when set.
+# Writes sha, previous, previous_final, version, tag, branch, prerelease and
+# latest to $GITHUB_OUTPUT when set.
 set -euo pipefail
 
 increment=${1:-auto}
@@ -48,6 +48,7 @@ done
     fail "Commit $sha is not on main or a maintenance branch (N.x), or is older than the latest release on it."
 
 previous=$(version_tags --merged "$sha" | head -n 1)
+previous_final=$(version_tags --merged "$sha" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)
 
 args=()
 case "$increment" in
@@ -95,6 +96,7 @@ if [ -n "${GITHUB_OUTPUT:-}" ]; then
     {
         echo "sha=$sha"
         echo "previous=$previous"
+        echo "previous_final=$previous_final"
         echo "version=$version"
         echo "tag=$tag"
         echo "branch=$branch"
