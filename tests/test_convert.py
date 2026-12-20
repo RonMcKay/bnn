@@ -109,14 +109,13 @@ def test_shared_layers_stay_shared():
     assert converted.net[0] is converted.net[1]
 
 
-def test_attention_is_left_as_it_is():
-    layer = nn.TransformerEncoderLayer(d_model=8, nhead=2, dim_feedforward=16)
-    converted = bnn.convert(layer)
+def test_modules_that_read_the_weights_of_their_layers_are_left_as_they_are():
+    layer = nn.TransformerDecoderLayer(d_model=8, nhead=2, dim_feedforward=16)
+    converted = bnn.convert(nn.Sequential(nn.TransformerEncoderLayer(8, 2, 16), layer))
 
-    assert isinstance(converted.net.linear1, bnn.BLinear)
-    assert type(converted.net.self_attn.out_proj) is type(layer.self_attn.out_proj)
-    converted(torch.randn(5, 3, 8))
-    assert converted.get_kl_div() > 0
+    assert type(converted.net[0].linear1) is nn.Linear
+    assert type(converted.net[1].self_attn.out_proj) is type(layer.self_attn.out_proj)
+    assert isinstance(converted.net[1].linear1, bnn.BLinear)
 
 
 @pytest.mark.parametrize(
@@ -149,3 +148,54 @@ def test_subclasses_with_their_own_forward_are_left_as_they_are():
 
     assert type(converted.net[0]) is Scaled
     assert isinstance(converted.net[1], bnn.BLinear)
+
+
+def _assert_mean_sampling_matches(model, *inputs):
+    model.eval()
+    converted = bnn.convert(model).eval().mean_sampling()
+    with torch.no_grad():
+        torch.testing.assert_close(converted(*inputs), model(*inputs))
+    return converted
+
+
+def test_torch_transformer():
+    model = nn.Transformer(
+        d_model=16,
+        nhead=2,
+        num_encoder_layers=1,
+        num_decoder_layers=1,
+        dim_feedforward=32,
+        dropout=0.0,
+        batch_first=True,
+    )
+    source, target = torch.randn(2, 5, 16), torch.randn(2, 3, 16)
+
+    converted = _assert_mean_sampling_matches(model, source, target)
+    converted.mean_sampling(enable=False).train()
+    converted(source, target)
+    assert converted.get_kl_div() > 0
+    assert isinstance(converted.net.decoder.layers[0].linear1, bnn.BLinear)
+
+
+@pytest.mark.parametrize(
+    ("name", "kwargs"),
+    [
+        ("mobilenet_v3_small", {}),
+        (
+            "VisionTransformer",
+            dict(
+                image_size=32,
+                patch_size=16,
+                num_layers=1,
+                num_heads=2,
+                hidden_dim=16,
+                mlp_dim=32,
+            ),
+        ),
+    ],
+)
+def test_torchvision_models(name, kwargs):
+    models = pytest.importorskip("torchvision.models")
+    model = getattr(models, name)(**kwargs)
+
+    _assert_mean_sampling_matches(model, torch.randn(1, 3, 32, 32))

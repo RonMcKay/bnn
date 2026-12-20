@@ -4,6 +4,7 @@ from typing import Callable, Optional
 import torch
 from torch import nn
 
+from bnn.distributions.posteriors import VariationalDistribution
 from bnn.distributions.priors import PriorDistribution
 from bnn.layers import (
     BConv1d,
@@ -13,36 +14,39 @@ from bnn.layers import (
     BLinear,
     BModule,
 )
-from bnn.layers.base import _BLayer, _posterior_around
+from bnn.layers.base import _BLayer, _default_posterior
 from bnn.utils import BayesNetWrapper
 
 PriorFactory = Callable[[torch.Tensor], PriorDistribution]
+PosteriorFactory = Callable[[torch.Tensor], VariationalDistribution]
 
 
-def _distributions(module: nn.Module, prior: Optional[PriorFactory]) -> dict:
+def _distributions(
+    module: nn.Module, prior: Optional[PriorFactory], posterior: PosteriorFactory
+) -> dict:
     distributions = {}
     for name in ("weight", "bias"):
         value = getattr(module, name)
         if value is None:
             continue
         value = value.detach().clone()
-        distributions[f"{name}_posterior"] = _posterior_around(value)
+        distributions[f"{name}_posterior"] = posterior(value)
         if prior is not None:
             distributions[f"{name}_prior"] = prior(value)
     return distributions
 
 
-def _linear(module: nn.Linear, prior: Optional[PriorFactory]) -> BLinear:
+def _linear(module: nn.Linear, **factories) -> BLinear:
     return BLinear(
         module.in_features,
         module.out_features,
         bias=module.bias is not None,
-        **_distributions(module, prior),
+        **_distributions(module, **factories),
     )
 
 
 def _conv(bayesian_type: type[_BLayer]) -> Callable[..., _BLayer]:
-    def convert_conv(module: nn.Module, prior: Optional[PriorFactory]) -> _BLayer:
+    def convert_conv(module: nn.Module, **factories) -> _BLayer:
         unsupported = []
         if isinstance(module.padding, str):
             unsupported.append(f"padding={module.padding!r}")
@@ -63,7 +67,7 @@ def _conv(bayesian_type: type[_BLayer]) -> Callable[..., _BLayer]:
             dilation=module.dilation,
             groups=module.groups,
             bias=module.bias is not None,
-            **_distributions(module, prior),
+            **_distributions(module, **factories),
         )
 
     return convert_conv
@@ -78,7 +82,10 @@ _CONVERSIONS: dict[type[nn.Module], Callable[..., _BLayer]] = {
 }
 
 # These read the weights of their submodules directly instead of calling them.
-_OPAQUE: tuple[type[nn.Module], ...] = (nn.MultiheadAttention,)
+_OPAQUE: tuple[type[nn.Module], ...] = (
+    nn.MultiheadAttention,
+    nn.TransformerEncoderLayer,
+)
 
 
 def _conversion(module: nn.Module) -> Optional[Callable[..., _BLayer]]:
@@ -95,14 +102,15 @@ def convert(
     model: nn.Module,
     include: Optional[Callable[[str, nn.Module], bool]] = None,
     prior: Optional[PriorFactory] = None,
+    posterior: PosteriorFactory = _default_posterior,
     inplace: bool = False,
 ) -> BModule:
     """Replaces the layers of a model by their Bayesian versions.
 
-    `nn.Linear`, `nn.Conv1d`, `nn.Conv2d`, `nn.ConvTranspose1d` and
-    `nn.ConvTranspose2d` are converted, also subclasses that keep the forward of
-    their base class. The weights and biases become the means of the posteriors.
-    Every other module stays as it is.
+    Every layer type that has a Bayesian version in `bnn` is converted, also
+    subclasses that keep the forward of their base class. Every other module
+    stays as it is, and so do the layers inside modules that read their weights
+    directly, such as `nn.MultiheadAttention`.
 
     Args:
         model (nn.Module): The model to convert.
@@ -113,6 +121,8 @@ def convert(
             prior, for example `lambda value: DiagonalNormal(value, 0.01)` from
             `bnn.distributions.priors` to keep the model close to the converted
             weights. By default, the layers get their default prior.
+        posterior (callable, optional): Called with each weight and bias, returns
+            its posterior. By default, a `DiagonalNormal` with the value as mean.
         inplace (bool): Whether to change `model` itself instead of a copy.
             Defaults to False.
 
@@ -131,7 +141,7 @@ def convert(
         conversion = _conversion(module)
         if conversion is not None and (include is None or include(name, module)):
             try:
-                bayesian = conversion(module, prior)
+                bayesian = conversion(module, prior=prior, posterior=posterior)
             except ValueError as error:
                 location = name or "the model"
                 raise ValueError(f"Can not convert {location}: {error}") from error

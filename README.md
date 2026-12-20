@@ -90,12 +90,10 @@ Like `train()` and `eval()`, `mean_sampling()`, `drop_unused_parameters()` and
 
 ## Converting an existing model
 
-`bnn.convert` replaces the `nn.Linear`, `nn.Conv1d`, `nn.Conv2d`,
-`nn.ConvTranspose1d` and `nn.ConvTranspose2d` layers of a model, for example a
-pretrained one, by their Bayesian versions. The weights become the means of the
-posteriors, so with mean sampling the converted model gives the same outputs.
-Other modules, such as normalization layers and `nn.MultiheadAttention`, stay as
-they are.
+`bnn.convert` replaces the layers of a model, for example a pretrained one, by
+their Bayesian versions. The weights become the means of the posteriors, so with
+mean sampling the converted model gives the same outputs. Layers without a
+Bayesian version, such as normalization layers, stay as they are.
 
 ```python
 from torchvision.models import resnet50
