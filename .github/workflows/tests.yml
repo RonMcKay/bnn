@@ -78,6 +78,13 @@ jobs:
       - name: Install Python ${{ matrix.python }} and torch ${{ matrix.torch }} (CPU)
         run: .github/scripts/setup_torch_env.sh .venv "${{ matrix.python }}" "${{ matrix.torch }}"
 
+      # One job is enough: the tests with torchvision models skip without it.
+      - name: Install torchvision for the model conversion tests
+        if: matrix.coverage
+        run: |
+          torch_version=$(uv pip show --python .venv torch | awk '/^Version:/ {print $2}')
+          uv pip install --python .venv --torch-backend cpu "torch==$torch_version" torchvision
+
       - name: Run unit tests and coverage gate
         run: uv run --no-sync pytest --cov=bnn --cov-report=term-missing --cov-report=xml
 
