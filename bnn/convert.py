@@ -17,22 +17,30 @@ from bnn.layers import (
 from bnn.layers.base import _BLayer, _default_posterior
 from bnn.utils import BayesNetWrapper
 
-PriorFactory = Callable[[torch.Tensor], PriorDistribution]
-PosteriorFactory = Callable[[torch.Tensor], VariationalDistribution]
+PriorFactory = Callable[[str, torch.Tensor], PriorDistribution]
+PosteriorFactory = Callable[[str, torch.Tensor], VariationalDistribution]
 
 
 def _distributions(
-    module: nn.Module, prior: Optional[PriorFactory], posterior: PosteriorFactory
+    module: nn.Module,
+    name: str,
+    prior: Optional[PriorFactory],
+    posterior: Optional[PosteriorFactory],
 ) -> dict:
     distributions = {}
-    for name in ("weight", "bias"):
-        value = getattr(module, name)
+    for parameter_name in ("weight", "bias"):
+        value = getattr(module, parameter_name)
         if value is None:
             continue
         value = value.detach().clone()
-        distributions[f"{name}_posterior"] = posterior(value)
+        qualified_name = f"{name}.{parameter_name}" if name else parameter_name
+        distributions[f"{parameter_name}_posterior"] = (
+            _default_posterior(value)
+            if posterior is None
+            else posterior(qualified_name, value)
+        )
         if prior is not None:
-            distributions[f"{name}_prior"] = prior(value)
+            distributions[f"{parameter_name}_prior"] = prior(qualified_name, value)
     return distributions
 
 
@@ -102,7 +110,7 @@ def convert(
     model: nn.Module,
     include: Optional[Callable[[str, nn.Module], bool]] = None,
     prior: Optional[PriorFactory] = None,
-    posterior: PosteriorFactory = _default_posterior,
+    posterior: Optional[PosteriorFactory] = None,
     inplace: bool = False,
 ) -> BModule:
     """Replaces the layers of a model by their Bayesian versions.
@@ -117,12 +125,13 @@ def convert(
         include (callable, optional): Called with the qualified name and the module
             of every convertible layer; only layers for which it returns True are
             converted. By default, all of them are.
-        prior (callable, optional): Called with each weight and bias, returns its
-            prior, for example `lambda value: DiagonalNormal(value, 0.01)` from
-            `bnn.distributions.priors` to keep the model close to the converted
+        prior (callable, optional): Called with the qualified name and the value of
+            each weight and bias, such as "fc.weight", returns its prior. For
+            example, `lambda name, value: DiagonalNormal(value, 0.01)` from
+            `bnn.distributions.priors` keeps the model close to the converted
             weights. By default, the layers get their default prior.
-        posterior (callable, optional): Called with each weight and bias, returns
-            its posterior. By default, a `DiagonalNormal` with the value as mean.
+        posterior (callable, optional): Like `prior`, returns the posterior. By
+            default, a `DiagonalNormal` with the value as mean.
         inplace (bool): Whether to change `model` itself instead of a copy.
             Defaults to False.
 
@@ -141,7 +150,9 @@ def convert(
         conversion = _conversion(module)
         if conversion is not None and (include is None or include(name, module)):
             try:
-                bayesian = conversion(module, prior=prior, posterior=posterior)
+                bayesian = conversion(
+                    module, name=name, prior=prior, posterior=posterior
+                )
             except ValueError as error:
                 location = name or "the model"
                 raise ValueError(f"Can not convert {location}: {error}") from error

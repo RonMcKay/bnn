@@ -3,6 +3,7 @@ import torch
 from torch import nn
 
 import bnn
+from bnn.distributions.posteriors import DiagonalNormal
 from bnn.distributions.priors import DiagonalNormal as PriorNormal
 from bnn.distributions.priors import GaussianMixture
 
@@ -82,12 +83,32 @@ def test_convert_only_included_layers():
 
 def test_convert_with_a_prior_around_the_weights():
     model = nn.Linear(2, 3)
-    converted = bnn.convert(model, prior=lambda value: PriorNormal(value, 0.01))
+    converted = bnn.convert(model, prior=lambda _, value: PriorNormal(value, 0.01))
 
     assert isinstance(converted.weight_prior, PriorNormal)
     assert torch.equal(converted.weight_prior.mean, model.weight.detach())
     assert torch.equal(converted.bias_prior.mean, model.bias.detach())
     assert isinstance(bnn.convert(model).weight_prior, GaussianMixture)
+
+
+def test_convert_with_distributions_per_parameter_name():
+    names = []
+
+    def posterior(name, value):
+        names.append(name)
+        rho = -3.0 if name.startswith("head") else -6.0
+        return DiagonalNormal(mean=value, rho=torch.full_like(value, rho))
+
+    converted = bnn.convert(_Model(), posterior=posterior)
+
+    assert names[-2:] == ["head.1.weight", "head.1.bias"]
+    assert "conv2d.weight" in names and "conv2d.bias" not in names
+    assert torch.all(converted.net.head[1].weight_posterior.rho == -3.0)
+    assert torch.all(converted.net.conv1d.weight_posterior.rho == -6.0)
+
+    names.clear()
+    bnn.convert(nn.Linear(1, 1), posterior=posterior)
+    assert names == ["weight", "bias"]
 
 
 def test_convert_keeps_dtype_mode_and_frozen_parameters():

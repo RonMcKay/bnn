@@ -102,7 +102,7 @@ from bnn.distributions.priors import DiagonalNormal
 
 model = bnn.convert(
     resnet50(weights="IMAGENET1K_V2"),
-    prior=lambda weight: DiagonalNormal(weight, 0.01),
+    prior=lambda name, weight: DiagonalNormal(weight, 0.01),
 )
 ```
 
