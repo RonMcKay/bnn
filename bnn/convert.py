@@ -1,179 +1,136 @@
 import copy
-from typing import Callable, Optional
+from typing import Callable, TypeVar
 
 import torch
 from torch import nn
+from torch.nn.utils import parametrize
 
-from bnn.distributions.posteriors import VariationalDistribution
-from bnn.distributions.priors import PriorDistribution
-from bnn.layers import (
-    BConv1d,
-    BConv2d,
-    BConvTranspose1d,
-    BConvTranspose2d,
-    BLinear,
-    BModule,
+from bnn.bayesian import (
+    Bayesian,
+    _attach_sampling_pass,
+    _bayesian_tensors,
+    _register,
 )
-from bnn.layers.base import _BLayer, _default_posterior
-from bnn.utils import BayesNetWrapper
+from bnn.distributions.posteriors import DiagonalNormal, VariationalDistribution
+from bnn.distributions.priors import GaussianMixture, PriorDistribution
 
+ModuleType = TypeVar("ModuleType", bound=nn.Module)
 PriorFactory = Callable[[str, torch.Tensor], PriorDistribution]
 PosteriorFactory = Callable[[str, torch.Tensor], VariationalDistribution]
 
-
-def _distributions(
-    module: nn.Module,
-    name: str,
-    prior: Optional[PriorFactory],
-    posterior: Optional[PosteriorFactory],
-) -> dict:
-    distributions = {}
-    for parameter_name in ("weight", "bias"):
-        value = getattr(module, parameter_name)
-        if value is None:
-            continue
-        value = value.detach().clone()
-        qualified_name = f"{name}.{parameter_name}" if name else parameter_name
-        distributions[f"{parameter_name}_posterior"] = (
-            _default_posterior(value)
-            if posterior is None
-            else posterior(qualified_name, value)
-        )
-        if prior is not None:
-            distributions[f"{parameter_name}_prior"] = prior(qualified_name, value)
-    return distributions
+_NORMALIZATION = tuple(
+    getattr(nn, name)
+    for name in ("LayerNorm", "GroupNorm", "RMSNorm")
+    if hasattr(nn, name)
+) + (nn.modules.batchnorm._NormBase,)
 
 
-def _linear(module: nn.Linear, **factories) -> BLinear:
-    return BLinear(
-        module.in_features,
-        module.out_features,
-        bias=module.bias is not None,
-        **_distributions(module, **factories),
-    )
+def default_prior(name: str, value: torch.Tensor) -> PriorDistribution:
+    """The scale mixture prior from 'Weight Uncertainty in Neural Networks'."""
+    return GaussianMixture(sigma1=0.1, sigma2=0.0005, pi=0.75)
 
 
-def _conv(bayesian_type: type[_BLayer]) -> Callable[..., _BLayer]:
-    def convert_conv(module: nn.Module, **factories) -> _BLayer:
-        unsupported = []
-        if isinstance(module.padding, str):
-            unsupported.append(f"padding={module.padding!r}")
-        if module.padding_mode != "zeros":
-            unsupported.append(f"padding_mode={module.padding_mode!r}")
-        if any(module.output_padding):
-            unsupported.append(f"output_padding={module.output_padding}")
-        if unsupported:
-            raise ValueError(
-                f"{bayesian_type.__name__} does not support {', '.join(unsupported)}."
-            )
-        return bayesian_type(
-            module.in_channels,
-            module.out_channels,
-            module.kernel_size,
-            stride=module.stride,
-            padding=module.padding,
-            dilation=module.dilation,
-            groups=module.groups,
-            bias=module.bias is not None,
-            **_distributions(module, **factories),
-        )
-
-    return convert_conv
+def default_posterior(name: str, value: torch.Tensor) -> VariationalDistribution:
+    """A `DiagonalNormal` around the value, with standard deviations of about
+    0.007."""
+    return DiagonalNormal(rho=torch.empty_like(value).normal_(-5, 0.1))
 
 
-_CONVERSIONS: dict[type[nn.Module], Callable[..., _BLayer]] = {
-    nn.Linear: _linear,
-    nn.Conv1d: _conv(BConv1d),
-    nn.Conv2d: _conv(BConv2d),
-    nn.ConvTranspose1d: _conv(BConvTranspose1d),
-    nn.ConvTranspose2d: _conv(BConvTranspose2d),
-}
-
-# These read the weights of their submodules directly instead of calling them.
-_OPAQUE: tuple[type[nn.Module], ...] = (
-    nn.MultiheadAttention,
-    nn.TransformerEncoderLayer,
-)
-
-
-def _conversion(module: nn.Module) -> Optional[Callable[..., _BLayer]]:
-    for torch_type, conversion in _CONVERSIONS.items():
-        if (
-            isinstance(module, torch_type)
-            and type(module).forward is torch_type.forward
-        ):
-            return conversion
-    return None
+def _not_normalization(name: str, module: nn.Module) -> bool:
+    return not isinstance(module, _NORMALIZATION)
 
 
 def convert(
-    model: nn.Module,
-    include: Optional[Callable[[str, nn.Module], bool]] = None,
-    prior: Optional[PriorFactory] = None,
-    posterior: Optional[PosteriorFactory] = None,
+    model: ModuleType,
+    include: Callable[[str, nn.Module], bool] = _not_normalization,
+    prior: PriorFactory = default_prior,
+    posterior: PosteriorFactory = default_posterior,
     inplace: bool = False,
-) -> BModule:
-    """Replaces the layers of a model by their Bayesian versions.
+) -> ModuleType:
+    """Makes the parameters of a model Bayesian.
 
-    Every layer type that has a Bayesian version in `bnn` is converted, also
-    subclasses that keep the forward of their base class. Every other module
-    stays as it is, and so do the layers inside modules that read their weights
-    directly, such as `nn.MultiheadAttention`.
+    Each parameter becomes the location of a posterior, for example the mean of
+    a `DiagonalNormal`. Every forward pass samples each parameter once, and with
+    `bnn.mean_sampling` the converted model gives the outputs of the original.
+    The modules keep their types, so this works for every torch layer, also for
+    modules that read the weights of their submodules directly. A parameter that
+    already has parametrizations, such as `weight_norm`, gets its posterior
+    around their output.
+
+    A model built from Bayesian layers such as `BLinear` samples each layer once
+    per call of the layer. Converting the model makes it sample them once per
+    forward pass of the model, also when it calls a layer several times.
 
     Args:
         model (nn.Module): The model to convert.
-        include (callable, optional): Called with the qualified name and the module
-            of every convertible layer; only layers for which it returns True are
-            converted. By default, all of them are.
-        prior (callable, optional): Called with the qualified name and the value of
-            each weight and bias, such as "fc.weight", returns its prior. For
-            example, `lambda name, value: DiagonalNormal(value, 0.01)` from
-            `bnn.distributions.priors` keeps the model close to the converted
-            weights. By default, the layers get their default prior.
-        posterior (callable, optional): Like `prior`, returns the posterior. By
-            default, a `DiagonalNormal` with the value as mean.
+        include (callable): Called with the qualified name and each module of the
+            model; only the parameters of modules for which it returns True are
+            converted. By default, those of all modules except normalization
+            layers.
+        prior (callable): Called with the qualified name and the value of each
+            parameter, such as "fc.weight", returns its prior. For example,
+            `lambda name, value: DiagonalNormal(value, 0.01)` from
+            `bnn.distributions.priors` keeps a pretrained model close to its
+            weights. Defaults to `default_prior`.
+        posterior (callable): Like `prior`, returns the posterior. Defaults to
+            `default_posterior`.
         inplace (bool): Whether to change `model` itself instead of a copy.
             Defaults to False.
 
     Returns:
-        BModule: The converted model, wrapped in a `BayesNetWrapper` if it is no
-        `BModule` itself.
+        The converted model.
     """
     if not inplace:
         model = copy.deepcopy(model)
 
-    converted: dict[int, nn.Module] = {}
+    inside_parametrizations = {
+        id(submodule)
+        for module in model.modules()
+        if isinstance(module, parametrize.ParametrizationList)
+        for submodule in module.modules()
+    }
+    converted: dict[int, Bayesian] = {}
+    for module_name, module in list(model.named_modules()):
+        if id(module) in inside_parametrizations or not include(module_name, module):
+            continue
+        for name, value, key in list(_convertible(module)):
+            if key not in converted:
+                qualified_name = f"{module_name}.{name}" if module_name else name
+                converted[key] = _bayesian(qualified_name, value, prior, posterior)
+            _register(module, name, converted[key])
 
-    def convert_module(name: str, module: nn.Module) -> nn.Module:
-        if id(module) in converted:
-            return converted[id(module)]
-        conversion = _conversion(module)
-        if conversion is not None and (include is None or include(name, module)):
-            try:
-                bayesian = conversion(
-                    module, name=name, prior=prior, posterior=posterior
-                )
-            except ValueError as error:
-                location = name or "the model"
-                raise ValueError(f"Can not convert {location}: {error}") from error
-            bayesian.to(device=module.weight.device, dtype=module.weight.dtype)
-            bayesian.train(module.training)
-            for parameter in bayesian.parameters():
-                parameter.requires_grad_(module.weight.requires_grad)
-            converted[id(module)] = bayesian
-            return bayesian
+    if any(_bayesian_tensors(model)):
+        _attach_sampling_pass(model)
+    return model
 
-        converted[id(module)] = module
-        if not isinstance(module, _OPAQUE):
-            # Not `named_children()`, which skips repeated children.
-            for child_name, child in list(module._modules.items()):
-                if child is None:
-                    continue
-                qualified_name = f"{name}.{child_name}" if name else child_name
-                new_child = convert_module(qualified_name, child)
-                if new_child is not child:
-                    setattr(module, child_name, new_child)
-        return module
 
-    model = convert_module("", model)
-    return model if isinstance(model, BModule) else BayesNetWrapper(model)
+def _convertible(module: nn.Module):
+    """The tensors of a module that are not yet Bayesian, with a key that is the
+    same for tied tensors."""
+    for name, parameter in module._parameters.items():
+        if parameter is not None:
+            yield name, parameter, id(parameter)
+    if parametrize.is_parametrized(module):
+        for name, parametrizations in module.parametrizations.items():
+            if not any(isinstance(p, Bayesian) for p in parametrizations):
+                yield name, getattr(module, name), id(parametrizations)
+
+
+def _bayesian(
+    name: str,
+    parameter: torch.Tensor,
+    prior: PriorFactory,
+    posterior: PosteriorFactory,
+) -> Bayesian:
+    value = parameter.detach()
+    bayesian = Bayesian(posterior(name, value), prior(name, value))
+    bayesian.to(device=value.device, dtype=value.dtype)
+    bayesian.requires_grad_(parameter.requires_grad)
+    with torch.no_grad():
+        sample = bayesian.posterior.rsample(value)
+    if sample.shape != value.shape:
+        raise ValueError(
+            f"The posterior of {name} gives samples of shape {tuple(sample.shape)}, "
+            f"but {name} has shape {tuple(value.shape)}."
+        )
+    return bayesian

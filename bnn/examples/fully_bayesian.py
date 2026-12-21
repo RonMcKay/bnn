@@ -5,7 +5,6 @@ from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
 import bnn
-from bnn import BModule
 from bnn.utils import BayesNetTrainer
 
 EPOCHS = 200
@@ -39,7 +38,7 @@ class DummyDataset(Dataset):
         return self.data[index], self.labels[index]
 
 
-class FullyBayesianNeuralNetwork(BModule):
+class FullyBayesianNeuralNetwork(nn.Module):
     def __init__(self, n_classes=3):
         super().__init__()
 

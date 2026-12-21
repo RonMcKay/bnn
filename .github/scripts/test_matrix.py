@@ -76,7 +76,7 @@ def read_floors(pyproject: Path) -> tuple[Version, Version]:
         if torch_match:
             break
     else:
-        sys.exit("pyproject.toml must declare a lower bound like 'torch>=2.0'")
+        sys.exit("pyproject.toml must declare a lower bound like 'torch>=2.1'")
 
     return parse_version(python_match[1]), parse_version(torch_match[1])
 

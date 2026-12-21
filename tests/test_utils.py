@@ -2,23 +2,10 @@ import pytest
 import torch
 from torch import nn
 
-from bnn.distributions.posteriors import DiagonalNormal, Uniform
-from bnn.distributions.priors import (
-    DiagonalNormal as PriorNormal,
-)
-from bnn.distributions.priors import (
-    GaussianMixture,
-    PriorDistribution,
-)
-from bnn.layers.linear_layers import BLinear
-from bnn.utils import (
-    BayesNetTrainer,
-    BayesNetWrapper,
-    KLLoss,
-    Sequential,
-    entropy,
-    kldivergence,
-)
+import bnn
+from bnn.distributions.priors import DiagonalNormal as PriorNormal
+from bnn.layers import BLinear
+from bnn.utils import BayesNetTrainer, KLLoss, entropy
 
 
 def test_batch_weighting_and_kl_loss():
@@ -60,78 +47,11 @@ def test_batch_weighting_and_kl_loss():
     assert regression_loss.item() == pytest.approx(3.0 * (2 / 3))
 
 
-def test_kldivergence_closed_form_and_generic_path():
-    prior = PriorNormal(mean=0.0, std=1.0)
-    posterior = DiagonalNormal(
-        mean=torch.tensor([0.0, 0.5]),
-        rho=torch.tensor([0.0, -1.0]),
-    )
-    sample = posterior.sample()
-    closed_form = kldivergence(prior, posterior, sample)
-    assert closed_form.shape == torch.Size([])
-    assert torch.isfinite(closed_form)
-
-    generic_prior = GaussianMixture(sigma1=0.1, sigma2=0.5, pi=0.75)
-    generic = kldivergence(generic_prior, posterior, sample)
-    assert generic.shape == torch.Size([])
-    assert torch.isfinite(generic)
-
-
-def test_kldivergence_uses_the_closed_form_of_torch_where_it_exists():
-    posterior = DiagonalNormal(
-        mean=torch.tensor([0.0, 0.5]),
-        rho=torch.tensor([0.0, -1.0]),
-    )
-    prior = PriorNormal(mean=0.1, std=0.7)
-    sample = posterior.sample()
-
-    sigma = posterior.get_std()
-    expected = (
-        torch.log(0.7 / sigma) + (sigma**2 + (posterior.mean - 0.1) ** 2) / 0.98 - 0.5
-    ).sum()
-    torch.testing.assert_close(kldivergence(prior, posterior, sample), expected)
-
-    uniform = Uniform(lower_bound=torch.tensor([-0.5]), upper_bound=torch.tensor([0.5]))
-    expected = torch.distributions.kl_divergence(
-        torch.distributions.Uniform(-0.5, 0.5), torch.distributions.Normal(0.1, 0.7)
-    ).sum()
-    torch.testing.assert_close(
-        kldivergence(prior, uniform, uniform.sample()), expected.reshape(())
-    )
-
-
-def test_kldivergence_falls_back_to_monte_carlo_without_closed_form():
-    posterior = DiagonalNormal(mean=torch.zeros(3), rho=torch.zeros(3))
-    sample = posterior.sample()
-
-    mixture = GaussianMixture(sigma1=0.1, sigma2=0.5, pi=0.75)
-    torch.testing.assert_close(
-        kldivergence(mixture, posterior, sample),
-        posterior.log_prob(sample).sum() - mixture.log_prob(sample).sum(),
-    )
-
-    class FlatPrior(PriorDistribution):
-        def log_prob(self, sample):
-            return torch.zeros_like(sample)
-
-    torch.testing.assert_close(
-        kldivergence(FlatPrior(), posterior, sample), posterior.log_prob(sample).sum()
-    )
-
-
-def test_entropy_sequential_and_wrapper():
+def test_entropy():
     probabilities = torch.tensor([[0.25, 0.75], [0.5, 0.5]])
     values = entropy(probabilities, dim=1)
     assert values.shape == torch.Size([2])
     assert torch.all(values >= 0)
-
-    model = Sequential(BLinear(2, 2))
-    output = model(torch.ones(3, 2))
-    assert output.shape == torch.Size([3, 2])
-    assert torch.isfinite(model.get_kl_div())
-
-    wrapped = BayesNetWrapper(nn.Linear(2, 1))
-    assert wrapped(torch.ones(3, 2)).shape == torch.Size([3, 1])
 
 
 def test_trainer_rejects_unknown_task():
@@ -191,17 +111,9 @@ class _RecordingCriterion:
 
 @pytest.mark.parametrize("samples", [1, 4])
 def test_trainer_fit_kl_does_not_scale_with_samples(samples):
-    layer = BLinear(
-        3,
-        2,
-        weight_prior=PriorNormal(0.0, 1.0),
-        bias_prior=PriorNormal(0.0, 1.0),
-    )
+    layer = BLinear(3, 2, prior=lambda name, value: PriorNormal(0.0, 1.0))
     # Closed form KL, so it is the same for every sample.
-    expected = (
-        kldivergence(layer.weight_prior, layer.weight_posterior, None)
-        + kldivergence(layer.bias_prior, layer.bias_posterior, None)
-    ).detach()
+    expected = bnn.kl_divergence(layer).detach()
     criterion = _RecordingCriterion()
     trainer = BayesNetTrainer(layer, crit=criterion, task="regression")
 
@@ -210,6 +122,27 @@ def test_trainer_fit_kl_does_not_scale_with_samples(samples):
     )
 
     assert torch.allclose(criterion.klds[0], expected)
+
+
+@pytest.mark.parametrize("samples", [1, 4])
+def test_trainer_fit_averages_the_monte_carlo_kl_over_the_samples(samples):
+    layer = BLinear(3, 2)
+    criterion = _RecordingCriterion()
+    trainer = BayesNetTrainer(layer, crit=criterion, task="regression")
+    estimates = []
+    for bayesian in layer.parametrizations.weight, layer.parametrizations.bias:
+        bayesian[0].register_forward_hook(
+            lambda module, args, sample: estimates.append(
+                module.posterior.log_prob(args[0], sample).sum()
+                - module.prior.log_prob(sample).sum()
+            )
+        )
+
+    trainer.fit(
+        torch.randn(5, 3), torch.randn(5, 2), 0, total_batches=1, samples=samples
+    )
+
+    torch.testing.assert_close(criterion.klds[0], sum(estimates).detach() / samples)
 
 
 @pytest.mark.parametrize(
@@ -245,6 +178,7 @@ def test_kl_loss_accepts_single_sample_regression():
 def test_trainer_weight_decay_skips_posterior_rho():
     layer = BLinear(2, 1)
     trainer = BayesNetTrainer(layer, weight_decay=0.5, task="regression")
+    weight, bias = layer.parametrizations.weight, layer.parametrizations.bias
 
     decay_by_parameter = {
         id(parameter): group["weight_decay"]
@@ -253,16 +187,17 @@ def test_trainer_weight_decay_skips_posterior_rho():
     }
 
     assert decay_by_parameter == {
-        id(layer.weight_posterior.mean): 0.5,
-        id(layer.bias_posterior.mean): 0.5,
-        id(layer.weight_posterior.rho): 0.0,
-        id(layer.bias_posterior.rho): 0.0,
+        id(weight.original): 0.5,
+        id(bias.original): 0.5,
+        id(weight[0].posterior.rho): 0.0,
+        id(bias[0].posterior.rho): 0.0,
     }
 
 
 def test_trainer_weight_decay_does_not_widen_posterior():
     layer = BLinear(2, 1, bias=False)
-    std_before = layer.weight_posterior.get_std().detach().clone()
+    posterior = layer.parametrizations.weight[0].posterior
+    std_before = posterior.std().detach().clone()
     trainer = BayesNetTrainer(
         layer, learning_rate=0.1, weight_decay=1.0, task="regression"
     )
@@ -272,4 +207,4 @@ def test_trainer_weight_decay_does_not_widen_posterior():
     for _ in range(20):
         trainer.fit(torch.randn(3, 2), torch.randn(3, 1), 0, 1)
 
-    assert torch.allclose(layer.weight_posterior.get_std(), std_before)
+    assert torch.allclose(posterior.std(), std_before)

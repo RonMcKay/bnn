@@ -5,7 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/bnn-pytorch?label=PyPI&color=8b5cf6)](https://pypi.org/project/bnn-pytorch/)
 [![Downloads](https://img.shields.io/pepy/dt/bnn-pytorch)](https://pepy.tech/projects/bnn-pytorch)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab?logo=python&logoColor=white)](https://pypi.org/project/bnn-pytorch/)
-[![PyTorch 2.0+](https://img.shields.io/badge/PyTorch-2.0%2B-ee4c2c?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![PyTorch 2.1+](https://img.shields.io/badge/PyTorch-2.1%2B-ee4c2c?logo=pytorch&logoColor=white)](https://pytorch.org/)
 
 [![CI](https://github.com/RonMcKay/bnn/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/RonMcKay/bnn/actions/workflows/ci.yml?query=branch%3Amain)
 [![Coverage](https://codecov.io/gh/RonMcKay/bnn/branch/main/graph/badge.svg)](https://codecov.io/gh/RonMcKay/bnn)
@@ -20,7 +20,7 @@
 - **Drop-in layers:** Bayesian versions of the linear and convolutional layers take the place of their PyTorch counterparts.
 - **Uncertainty built in:** `predict` returns the mean prediction together with its aleatoric and epistemic uncertainty.
 - **Ready for deployment:** drop what is only needed for training, and optionally the random sampling, for a smaller, deterministic model.
-- **Tested widely:** CI tests every PyTorch minor release since 2.0.
+- **Tested widely:** CI tests every PyTorch minor release since 2.1.
 
 # Installation
 
@@ -28,7 +28,7 @@
 pip install bnn-pytorch
 ```
 
-`bnn-pytorch` requires Python 3.11+ and PyTorch 2.0+, and is imported as `bnn`.
+`bnn-pytorch` requires Python 3.11+ and PyTorch 2.1+, and is imported as `bnn`.
 
 # Quick start
 
@@ -60,19 +60,21 @@ A high epistemic uncertainty points to inputs that are unlike the training data:
 
 ## Building a model
 
-Each forward pass through a Bayesian layer samples new weights from the layer's variational posterior. Build the model as a `BModule`, for example with `bnn.Sequential`, so that it collects the KL-Divergence of its layers. An existing `nn.Module` can be wrapped with `bnn.BayesNetWrapper`.
+Build the model from the Bayesian layers, which take the arguments of their PyTorch counterparts and combine with any other module. Each call of a Bayesian layer samples new weights from its variational posterior.
 
 ```python
 from torch import nn
 
 import bnn
 
-model = bnn.Sequential(
+model = nn.Sequential(
     bnn.BLinear(4, 32),
     nn.ReLU(),
     bnn.BLinear(32, 3),
 )
 ```
+
+If the model calls a layer several times per forward pass, as a recurrent network does, `model = bnn.convert(model)` makes it sample the layer once per forward pass.
 
 ## Training and prediction
 
@@ -94,7 +96,7 @@ probabilities, aleatoric, epistemic = trainer.predict(x, samples=10)
 
 ## Converting an existing model
 
-`bnn.convert` replaces the layers of a model, for example a pretrained one, by their Bayesian versions. The weights become the means of the posteriors, so with mean sampling the converted model gives the same outputs. Layers without a Bayesian version, such as normalization layers, stay as they are.
+`bnn.convert` makes the parameters of any model Bayesian, for example of a pretrained one. The layers keep their types, so this works for every PyTorch layer. The weights become the means of the posteriors, so with mean sampling the converted model gives the same outputs. Normalization layers stay as they are.
 
 ```python
 from torchvision.models import resnet50
@@ -107,28 +109,30 @@ model = bnn.convert(
 )
 ```
 
-The `prior` keeps the model close to the pretrained weights; without it, the layers get their default prior, centered at zero. To convert only some layers, pass `include`, for example `include=lambda name, module: name == "fc"` for a Bayesian last layer.
+The `prior` keeps the model close to the pretrained weights; without it, the parameters get the default prior, centered at zero. To convert only some layers, pass `include`, for example `include=lambda name, module: name == "fc"` for a Bayesian last layer.
 
 ## Mean sampling and deployment
 
 With mean sampling, every forward pass uses the posterior means instead of random weights, which makes the model deterministic:
 
 ```python
-model.mean_sampling()  # use the posterior means
-model.mean_sampling(enable=False)  # sample random weights again
+bnn.mean_sampling(model)  # use the posterior means
+bnn.mean_sampling(model, enable=False)  # sample random weights again
 ```
 
 The priors are only needed for training, so a deployed model can always drop them:
 
 ```python
-model = model.drop_priors().eval()
+model = bnn.drop_priors(model).eval()
 ```
 
-If the deployed model should be deterministic, it can also drop the parameters that are only needed for random sampling. This makes the model smaller, for example on the GPU, but it switches on mean sampling for good: the model can no longer quantify its uncertainty, and this can not be undone.
+If the deployed model should be deterministic, it can also become the plain PyTorch model with the posterior means as weights. This makes the model smaller and faster, but it can no longer quantify its uncertainty, and this can not be undone.
 
 ```python
-model = model.drop_priors().drop_unused_parameters().eval()
+model = bnn.to_deterministic(model).eval()
 ```
+
+Save and load a Bayesian model with its state dict: `torch.save(model)` does not work for it.
 
 # Citing bnn
 

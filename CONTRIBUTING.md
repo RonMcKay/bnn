@@ -22,10 +22,10 @@ make test
 
 This runs Ruff formatting and linting, checks that `uv.lock` is up to date, and runs the unit tests. Coverage of the `bnn` package must stay at 95% or higher; `bnn/examples` is excluded from coverage and smoke-tested separately with `make example-smoke`.
 
-`bnn-pytorch` supports Python 3.11+ and torch 2.0+, and CI tests it against every torch minor release since then. To run the tests against one specific combination, for example the oldest supported one:
+`bnn-pytorch` supports Python 3.11+ and torch 2.1+, and CI tests it against every torch minor release since then. To run the tests against one specific combination, for example the oldest supported one:
 
 ```
-make test-compat PYTHON=3.11 TORCH=2.0
+make test-compat PYTHON=3.11 TORCH=2.1
 ```
 
 ## Pull requests
