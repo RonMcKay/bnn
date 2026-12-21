@@ -18,6 +18,7 @@ nav = [
   ] },
   { "Examples" = [
     "examples/regression.ipynb",
+    "examples/out-of-distribution.ipynb",
   ] },
   { "API reference" = [
     "api/bnn.md",
