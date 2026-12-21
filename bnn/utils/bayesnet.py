@@ -4,7 +4,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn, optim
 
-from bnn.layers.core import BModule
+from bnn.bayesian import kl_divergence
 
 from .general import KLLoss
 
@@ -40,20 +40,10 @@ def _parameter_groups(net: nn.Module, weight_decay: float) -> list[dict]:
     return [group for group in groups if group["params"]]
 
 
-class BayesNetWrapper(BModule):
-    def __init__(self, net: nn.Module):
-        super().__init__()
-
-        self.net = net
-
-    def forward(self, *args, **kwargs):
-        return self.net.forward(*args, **kwargs)
-
-
 class BayesNetTrainer:
     def __init__(
         self,
-        net: BModule,
+        net: nn.Module,
         learning_rate: float = 1e-4,
         scheduling: bool = False,
         crit: KLLoss = KLLoss(),
@@ -86,7 +76,6 @@ class BayesNetTrainer:
     def fit(self, x, y, batch_idx, total_batches, samples=1):
         self.net.train()
         self.optimizer.zero_grad()
-        self.net.zero_kl_div()
 
         outputs = []
         for _ in range(samples):
@@ -94,7 +83,7 @@ class BayesNetTrainer:
             outputs.append(out)
 
         outputs = torch.stack(outputs)
-        kl_total = self.net.get_kl_div() / samples
+        kl_total = kl_divergence(self.net)
 
         loss = self.crit(
             outputs=outputs,

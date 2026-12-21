@@ -1,11 +1,7 @@
 from typing import Literal
 
 import torch
-from torch import distributions, nn
-
-from bnn.distributions.posteriors import VariationalDistribution
-from bnn.distributions.priors import PriorDistribution
-from bnn.layers.core import BModule
+from torch import nn
 
 BATCH_WEIGHT_TYPE = Literal["uniform", "blundell"]
 
@@ -37,11 +33,6 @@ def batch_weight(
             )
         return 2 ** (total_batches - (batch_idx + 1)) / (2**total_batches - 1)
     raise ValueError(f"Unknown batch weighting method: {method}")
-
-
-class Sequential(nn.Sequential, BModule):
-    def __init__(self, *args):
-        super().__init__(*args)
 
 
 class KLLoss(nn.Module):
@@ -95,21 +86,3 @@ class KLLoss(nn.Module):
         )
 
         return kl_loss + loss
-
-
-def kldivergence(
-    prior: PriorDistribution, posterior: VariationalDistribution, sample: torch.Tensor
-) -> torch.Tensor:
-    """KL-Divergence of the posterior from the prior, summed over all elements.
-
-    Uses the closed form where `torch.distributions` has one, and otherwise a
-    Monte Carlo estimate from `sample`.
-    """
-    try:
-        prior_distribution = prior._distribution()
-        posterior_distribution = posterior._distribution()
-        return distributions.kl_divergence(
-            posterior_distribution, prior_distribution
-        ).sum()
-    except NotImplementedError:
-        return posterior.log_prob(sample).sum() - prior.log_prob(sample).sum()
