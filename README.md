@@ -26,19 +26,40 @@ pip install bnn-pytorch
 
 # Usage
 
-`bnn` provides Bayesian versions of the PyTorch layers: `BLinear`, `BConv1d`,
-`BConv2d`, `BConvTranspose1d` and `BConvTranspose2d`. Each forward pass samples
-new weights from the layer's variational posterior. Build the model as a
-`BModule`, for example with `bnn.Sequential`, so that it collects the
-KL-Divergence of its layers. An existing `nn.Module` can be wrapped with
-`bnn.BayesNetWrapper`.
+`bnn` makes the parameters of a model Bayesian: each one gets a variational
+posterior and a prior, and every forward pass samples new weights. The modules
+keep their types, so this works for every PyTorch layer.
+
+`bnn.convert` does this for an existing model, for example a pretrained one.
+The weights become the means of the posteriors, so with mean sampling the
+converted model gives the same outputs. Normalization layers stay as they are.
+
+```python
+from torchvision.models import resnet50
+
+import bnn
+from bnn.distributions.priors import DiagonalNormal
+
+model = bnn.convert(
+    resnet50(weights="IMAGENET1K_V2"),
+    prior=lambda name, value: DiagonalNormal(value, 0.01),
+)
+```
+
+The `prior` keeps the model close to the pretrained weights; without it, the
+parameters get the default prior, centered at zero. To convert only some layers,
+pass `include`, for example `include=lambda name, module: name == "fc"` for a
+Bayesian last layer. `posterior` chooses the posteriors in the same way.
+
+For a model built from scratch, `bnn` also provides Bayesian versions of the
+PyTorch layers: `BLinear`, `BConv1d`, `BConv2d`, `BConv3d`, `BConvTranspose1d`,
+`BConvTranspose2d` and `BConvTranspose3d`. They take the arguments of their
+PyTorch layers and can be combined with any other module:
 
 ```python
 from torch import nn
 
-import bnn
-
-model = bnn.Sequential(
+model = nn.Sequential(
     bnn.BLinear(4, 32),
     nn.ReLU(),
     bnn.BLinear(32, 3),
@@ -47,8 +68,13 @@ model = bnn.Sequential(
 
 ## Training and prediction
 
-`BayesNetTrainer` minimizes the likelihood cost plus the KL-Divergence, weighted
-per batch. `predict` averages several forward passes and returns, for
+The loss is the likelihood cost plus the KL-Divergence of the posteriors from
+the priors, `bnn.kl_divergence(model)`. It is computed in closed form where
+`torch.distributions` has one, and otherwise estimated from the forward passes
+in training mode since the last call.
+
+`BayesNetTrainer` minimizes this loss, with the KL-Divergence weighted per
+batch. `predict` averages several forward passes and returns, for
 classification, the mean class probabilities together with the aleatoric and
 epistemic uncertainty.
 
@@ -74,42 +100,38 @@ With mean sampling, every forward pass uses the posterior means instead of
 random weights, which makes the model deterministic:
 
 ```python
-model.mean_sampling()  # use the posterior means
-model.mean_sampling(enable=False)  # sample random weights again
+bnn.mean_sampling(model)  # use the posterior means
+bnn.mean_sampling(model, enable=False)  # sample random weights again
 ```
 
-To prepare a model for deployment, drop what is only needed for random sampling
-and for training. This enables mean sampling for good and can not be undone:
+There are two ways to deploy a trained model. To keep sampling, for example to
+estimate uncertainties, drop the priors, which are only needed for training:
 
 ```python
-model = model.drop_unused_parameters().drop_priors().eval()
+model = bnn.drop_priors(model).eval()
 ```
 
-Like `train()` and `eval()`, `mean_sampling()`, `drop_unused_parameters()` and
-`drop_priors()` return the model, so calls can be chained.
-
-## Converting an existing model
-
-`bnn.convert` replaces the layers of a model, for example a pretrained one, by
-their Bayesian versions. The weights become the means of the posteriors, so with
-mean sampling the converted model gives the same outputs. Layers without a
-Bayesian version, such as normalization layers, stay as they are.
+If the model was Bayesian only for the regularization in training,
+`bnn.to_deterministic` replaces every Bayesian parameter by its posterior mean.
+The result is the plain PyTorch model, whose state dict fits the original
+architecture:
 
 ```python
-from torchvision.models import resnet50
-
-from bnn.distributions.priors import DiagonalNormal
-
-model = bnn.convert(
-    resnet50(weights="IMAGENET1K_V2"),
-    prior=lambda name, weight: DiagonalNormal(weight, 0.01),
-)
+model = bnn.to_deterministic(model).eval()
 ```
 
-The `prior` keeps the model close to the pretrained weights; without it, the
-layers get their default prior, centered at zero. To convert only some layers,
-pass `include`, for example `include=lambda name, module: name == "fc"` for a
-Bayesian last layer.
+## Saving and loading
+
+A Bayesian model can not be pickled, so `torch.save(model)` fails. Save its
+state dict instead, and load it into a model that was converted or built in the
+same way:
+
+```python
+import torch
+
+torch.save(model.state_dict(), "model.pt")
+model.load_state_dict(torch.load("model.pt"))
+```
 
 # Acknowledgements
 
