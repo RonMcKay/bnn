@@ -311,8 +311,9 @@ def to_deterministic(model: ModuleType) -> ModuleType:
     """Replaces every Bayesian tensor of a model by the mean of its posterior.
 
     The result is the plain torch model, with a state dict that fits the
-    original architecture. Other parametrizations of the tensors stay. Use this
-    to deploy a model that was Bayesian only for the regularization in training.
+    original architecture. Use this to deploy a model that was Bayesian only for
+    the regularization in training. Only the Bayesian parametrizations are
+    removed: other parametrizations of the tensors stay, also random ones.
 
     Returns:
         The model, so that calls can be chained.

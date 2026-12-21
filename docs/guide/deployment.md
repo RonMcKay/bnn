@@ -23,6 +23,8 @@ If the deployed model should be deterministic, `bnn.to_deterministic` replaces e
 model = bnn.to_deterministic(model).eval()
 ```
 
+`bnn.to_deterministic` removes only what `bnn` added. Other parametrizations of a parameter, for example `weight_norm`, stay, and a model with a random parametrization of its own stays random.
+
 ## Saving and loading
 
 PyTorch can not pickle parametrized modules, so `torch.save(model)` fails for a Bayesian model. Save its state dict instead:
