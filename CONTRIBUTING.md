@@ -28,6 +28,16 @@ This runs Ruff formatting and linting, checks that `uv.lock` is up to date, and 
 make test-compat PYTHON=3.11 TORCH=2.1
 ```
 
+## Documentation
+
+The documentation site is built with [Zensical](https://zensical.org/) from `docs/` and the docstrings, which follow the Google style. Preview it while you edit with:
+
+```
+make docs-serve
+```
+
+`make docs` builds it in strict mode, as CI does, so broken links fail the build. The site is published for each release, with one version per minor release.
+
 ## Pull requests
 
 - Open pull requests against `main`.

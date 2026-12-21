@@ -31,6 +31,7 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://github.com/RonMcKay/bnn"
+Documentation = "https://ronmckay.github.io/bnn/"
 Source = "https://github.com/RonMcKay/bnn"
 Issues = "https://github.com/RonMcKay/bnn/issues"
 Changelog = "https://github.com/RonMcKay/bnn/releases"
@@ -47,9 +48,18 @@ lint = [
     "commitizen",
     "ruff",
 ]
+docs = [
+    # mike only works with Zensical in this fork, which is not on PyPI.
+    "mike @ git+https://github.com/squidfunk/mike.git@c6935e99fd13a3a4e752393febf08f69940e337c",
+    "mkdocstrings-python>=2.0",
+    # Formats the signatures in the API reference.
+    "ruff",
+    "zensical>=0.1.7",
+]
 dev = [
     { include-group = "test" },
     { include-group = "lint" },
+    { include-group = "docs" },
     "pre-commit",
 ]
 

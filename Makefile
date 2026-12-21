@@ -1,5 +1,6 @@
 .PHONY: all setup install pre-commit test test-unit lint format format-check \
-	lock-check build example-smoke test-compat test-matrix wheel-smoke next-version clean
+	lock-check build docs docs-serve example-smoke test-compat test-matrix wheel-smoke \
+	next-version clean
 
 all: test
 
@@ -38,6 +39,12 @@ lock-check:
 build:
 	uv build
 
+docs:
+	uv run zensical build --clean
+
+docs-serve:
+	uv run zensical serve
+
 example-smoke:
 	uv run pytest tests/test_examples.py
 
@@ -66,4 +73,4 @@ wheel-smoke: build
 	.github/scripts/smoke_test_wheel.sh dist/*.whl
 
 clean:
-	uv run python -c "import shutil; from pathlib import Path; [shutil.rmtree(path, ignore_errors=True) for path in (Path('build'), Path('dist'), Path('htmlcov'), Path('.venv-compat'))]"
+	uv run python -c "import shutil; from pathlib import Path; [shutil.rmtree(path, ignore_errors=True) for path in (Path('build'), Path('dist'), Path('htmlcov'), Path('site'), Path('.venv-compat'))]"
