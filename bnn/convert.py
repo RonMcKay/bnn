@@ -5,7 +5,12 @@ import torch
 from torch import nn
 from torch.nn.utils import parametrize
 
-from bnn.bayesian import Bayesian, _register, _SamplingPass
+from bnn.bayesian import (
+    Bayesian,
+    _attach_sampling_pass,
+    _bayesian_tensors,
+    _register,
+)
 from bnn.distributions.posteriors import DiagonalNormal, VariationalDistribution
 from bnn.distributions.priors import GaussianMixture, PriorDistribution
 
@@ -48,7 +53,13 @@ def convert(
     a `DiagonalNormal`. Every forward pass samples each parameter once, and with
     `bnn.mean_sampling` the converted model gives the outputs of the original.
     The modules keep their types, so this works for every torch layer, also for
-    modules that read the weights of their submodules directly.
+    modules that read the weights of their submodules directly. A parameter that
+    already has parametrizations, such as `weight_norm`, gets its posterior
+    around their output.
+
+    A model built from Bayesian layers such as `BLinear` samples each layer once
+    per call of the layer. Converting the model makes it sample them once per
+    forward pass of the model, also when it calls a layer several times.
 
     Args:
         model (nn.Module): The model to convert.
@@ -78,29 +89,36 @@ def convert(
         if isinstance(module, parametrize.ParametrizationList)
         for submodule in module.modules()
     }
-    sampling_pass = _SamplingPass()
     converted: dict[int, Bayesian] = {}
     for module_name, module in list(model.named_modules()):
         if id(module) in inside_parametrizations or not include(module_name, module):
             continue
-        for name, parameter in list(module._parameters.items()):
-            if parameter is None:
-                continue
-            if id(parameter) not in converted:
+        for name, value, key in list(_convertible(module)):
+            if key not in converted:
                 qualified_name = f"{module_name}.{name}" if module_name else name
-                converted[id(parameter)] = _bayesian(
-                    qualified_name, parameter, prior, posterior
-                )
-            _register(module, name, converted[id(parameter)], sampling_pass)
+                converted[key] = _bayesian(qualified_name, value, prior, posterior)
+            _register(module, name, converted[key])
 
-    if converted:
-        sampling_pass.attach(model)
+    if any(_bayesian_tensors(model)):
+        _attach_sampling_pass(model)
     return model
+
+
+def _convertible(module: nn.Module):
+    """The tensors of a module that are not yet Bayesian, with a key that is the
+    same for tied tensors."""
+    for name, parameter in module._parameters.items():
+        if parameter is not None:
+            yield name, parameter, id(parameter)
+    if parametrize.is_parametrized(module):
+        for name, parametrizations in module.parametrizations.items():
+            if not any(isinstance(p, Bayesian) for p in parametrizations):
+                yield name, getattr(module, name), id(parametrizations)
 
 
 def _bayesian(
     name: str,
-    parameter: nn.Parameter,
+    parameter: torch.Tensor,
     prior: PriorFactory,
     posterior: PosteriorFactory,
 ) -> Bayesian:

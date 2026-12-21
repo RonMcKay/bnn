@@ -8,9 +8,11 @@ except PackageNotFoundError:  # running from a source tree that is not installed
 
 from .bayesian import (  # noqa: E402, F401
     Bayesian,
+    cache_samples,
     drop_priors,
     kl_divergence,
     mean_sampling,
+    reset_kl_divergence,
     to_deterministic,
 )
 from .convert import convert  # noqa: E402, F401
