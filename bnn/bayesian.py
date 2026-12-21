@@ -100,8 +100,7 @@ class Bayesian(nn.Module):
         # copy does not share.
         return {
             **super().__getstate__(),
-            "_kl_sum": None,
-            "_kl_count": 0,
+            "_kl_estimates": [],
             "_kl_used": False,
         }
 
@@ -142,21 +141,20 @@ class Bayesian(nn.Module):
                 self.posterior.distribution(location),
                 self.prior._distribution(),
             ).sum()
-        if self._kl_count == 0:
+        if not self._kl_estimates:
             raise RuntimeError(
                 "Without a closed form, the KL-Divergence is estimated from the "
                 "forward passes in training mode, but there was none since the "
                 "estimate was reset."
             )
         if not self._kl_used:
-            self._kl_sum = self._kl_sum / self._kl_count
-            self._kl_count, self._kl_used = 1, True
-        return self._kl_sum
+            self._kl_estimates = [torch.stack(self._kl_estimates).mean()]
+            self._kl_used = True
+        return self._kl_estimates[0]
 
     def reset_kl_divergence(self) -> None:
         """Discards the Monte Carlo estimate of the KL-Divergence."""
-        self._kl_sum: Optional[torch.Tensor] = None
-        self._kl_count = 0
+        self._kl_estimates: list[torch.Tensor] = []
         self._kl_used = False
 
     def _add_kl_estimate(self, location: torch.Tensor, sample: torch.Tensor) -> None:
@@ -164,11 +162,9 @@ class Bayesian(nn.Module):
             self.posterior.log_prob(location, sample).sum()
             - self.prior.log_prob(sample).sum()
         )
-        if self._kl_used or self._kl_sum is None:
-            self._kl_sum, self._kl_count, self._kl_used = estimate, 1, False
-        else:
-            self._kl_sum = self._kl_sum + estimate
-            self._kl_count += 1
+        if self._kl_used:
+            self._kl_estimates, self._kl_used = [], False
+        self._kl_estimates.append(estimate)
 
     def _closed_form(self, location: torch.Tensor) -> bool:
         if self._has_closed_form is None:

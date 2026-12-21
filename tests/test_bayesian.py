@@ -14,6 +14,8 @@ from bnn.distributions.priors import DiagonalNormal as PriorNormal
 TORCH_VERSION = tuple(int(part) for part in torch.__version__.split(".")[:2])
 # Older versions can not compile a tensor that parametrize.cached() reuses.
 COMPILE_MIN_TORCH = (2, 5)
+# These fail on guards for the sample caches that change within the compiled frame.
+CACHE_COMPILE_BROKEN = (2, 10) <= TORCH_VERSION < (2, 13)
 
 
 def _bayesian(model):
@@ -361,7 +363,10 @@ def test_posterior_parameters_do_not_decay():
     )
 
 
-@pytest.mark.skipif(TORCH_VERSION < COMPILE_MIN_TORCH, reason="needs torch 2.5")
+@pytest.mark.skipif(
+    TORCH_VERSION < COMPILE_MIN_TORCH or CACHE_COMPILE_BROKEN,
+    reason="needs torch 2.5, and fails on torch 2.10 to 2.12",
+)
 def test_compiled_model_samples_once_per_pass():
     class _Model(nn.Module):
         def __init__(self):
@@ -384,3 +389,17 @@ def test_compiled_model_samples_once_per_pass():
     assert not torch.equal(compiled(x), compiled(x))
     bnn.mean_sampling(sequential)
     torch.testing.assert_close(compiled(x), sequential(x))
+
+
+@pytest.mark.skipif(TORCH_VERSION < COMPILE_MIN_TORCH, reason="needs torch 2.5")
+def test_compiled_model_without_sample_cache():
+    model = bnn.cache_samples(
+        bnn.convert(nn.Sequential(nn.Linear(3, 4), nn.ReLU(), nn.Linear(4, 2))),
+        enable=False,
+    )
+    compiled = torch.compile(model, backend="aot_eager")
+    x = torch.randn(2, 3)
+
+    assert not torch.equal(compiled(x), compiled(x))
+    (compiled(x).sum() + bnn.kl_divergence(model)).backward()
+    assert _bayesian(model)[0].posterior.rho.grad is not None

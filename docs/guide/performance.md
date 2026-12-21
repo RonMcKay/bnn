@@ -6,7 +6,7 @@ Every read of a Bayesian parameter goes through `torch.nn.utils.parametrize` and
 
 ## torch.compile
 
-Converted models work with `torch.compile` from torch 2.5. Older versions can not compile a tensor that the model reads several times in one forward pass from PyTorch's parametrization cache.
+Converted models work with `torch.compile` from torch 2.5. Older versions can not compile a tensor that the model reads several times in one forward pass from PyTorch's parametrization cache. torch 2.10 to 2.12 can only compile a model whose sampling cache is switched off with `bnn.cache_samples(model, enable=False)`, see below.
 
 ## The sampling cache
 
