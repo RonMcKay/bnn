@@ -24,6 +24,7 @@ class PriorDistribution(nn.Module):
         )
 
     def log_prob(self, sample):
+        """Logarithm of the prior density at `sample`, per element."""
         try:
             distribution = self._distribution()
         except NotImplementedError:
@@ -34,6 +35,14 @@ class PriorDistribution(nn.Module):
 
 
 class DiagonalNormal(PriorDistribution):
+    """Normal distribution with independent elements.
+
+    Args:
+        mean (float | torch.Tensor): The mean, for example the pretrained weights.
+            Defaults to 0.
+        std (float | torch.Tensor): The standard deviation. Defaults to 1.
+    """
+
     def __init__(self, mean=0, std=1):
         super().__init__()
         self.register_buffer("mean", _as_buffer(mean))
@@ -53,6 +62,13 @@ class DiagonalNormal(PriorDistribution):
 
 
 class Laplace(PriorDistribution):
+    """Laplace distribution with independent elements.
+
+    Args:
+        mean (float | torch.Tensor): The mean.
+        scale (float | torch.Tensor): The scale, `std / sqrt(2)`.
+    """
+
     def __init__(self, mean, scale):
         super().__init__()
         self.register_buffer("mean", _as_buffer(mean))
@@ -66,8 +82,16 @@ class Laplace(PriorDistribution):
 
 
 class GaussianMixture(PriorDistribution):
-    """Scale mixture of two Gaussian densities
-    from 'Weight Uncertainty in Neural Networks'
+    """Scale mixture of two normal distributions with independent elements, from
+    'Weight Uncertainty in Neural Networks': `pi * N(mu1, sigma1) + (1 - pi) *
+    N(mu2, sigma2)`.
+
+    Args:
+        sigma1 (float | torch.Tensor): Standard deviation of the first component.
+        sigma2 (float | torch.Tensor): Standard deviation of the second component.
+        pi (float | torch.Tensor): Weight of the first component.
+        mu1 (float | torch.Tensor): Mean of the first component. Defaults to 0.
+        mu2 (float | torch.Tensor): Mean of the second component. Defaults to 0.
     """
 
     def __init__(self, sigma1, sigma2, pi, mu1=0, mu2=0):

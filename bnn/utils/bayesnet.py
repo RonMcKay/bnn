@@ -10,6 +10,14 @@ from .general import KLLoss
 
 
 def entropy(input, dim=1, eps=1e-16):
+    """Entropy of probabilities, normalized to [0, 1] by the entropy of the
+    uniform distribution.
+
+    Args:
+        input (torch.Tensor): Probabilities that sum to 1 along `dim`.
+        dim (int): The dimension of the classes. Defaults to 1.
+        eps (float): Added to the probabilities to avoid `log(0)`.
+    """
     input = input + eps
     entropy = (
         (input * input.log())
@@ -41,6 +49,26 @@ def _parameter_groups(net: nn.Module, weight_decay: float) -> list[dict]:
 
 
 class BayesNetTrainer:
+    """Trains a Bayesian model and predicts with its uncertainty.
+
+    It minimizes the likelihood cost plus the KL-Divergence, weighted per batch,
+    with Adam. The posterior parameters, such as the `rho` of `DiagonalNormal`,
+    get no weight decay.
+
+    Args:
+        net (nn.Module): The model, with Bayesian tensors.
+        learning_rate (float): Learning rate of Adam. Defaults to 1e-4.
+        scheduling (bool): Whether `scheduler` divides the learning rate by 10
+            every 100 steps. The caller steps it, for example once per epoch.
+            Defaults to False.
+        crit (KLLoss): The loss. Defaults to `KLLoss()`, with the cross-entropy
+            as likelihood cost.
+        weight_decay (float): Weight decay of all parameters except those of the
+            posteriors. Defaults to 0.
+        task (str): "classification" or "regression", which sets what `predict`
+            returns. Defaults to "classification".
+    """
+
     def __init__(
         self,
         net: nn.Module,
@@ -74,6 +102,19 @@ class BayesNetTrainer:
         self._init_optimizer(weight_decay=weight_decay, scheduling=scheduling)
 
     def fit(self, x, y, batch_idx, total_batches, samples=1):
+        """Takes one optimization step on a batch in training mode.
+
+        Args:
+            x (torch.Tensor): The inputs.
+            y (torch.Tensor): The targets.
+            batch_idx (int): Index of the batch in the epoch, starting at 0.
+            total_batches (int): Number of batches per epoch.
+            samples (int): Number of forward passes whose likelihood costs are
+                averaged. Defaults to 1.
+
+        Returns:
+            float: The loss.
+        """
         self.net.train()
         self.optimizer.zero_grad()
 
@@ -98,6 +139,22 @@ class BayesNetTrainer:
         return loss.item()
 
     def predict(self, x, samples=10, return_on_cpu=True):
+        """Averages several forward passes in eval mode, without gradients.
+
+        Args:
+            x (torch.Tensor): The inputs.
+            samples (int): Number of forward passes. Defaults to 10.
+            return_on_cpu (bool): Whether to move the outputs to the CPU.
+                Defaults to True.
+
+        Returns:
+            tuple[torch.Tensor, ...]: For classification, the mean class
+                probabilities and their aleatoric and epistemic uncertainty, each
+                normalized to [0, 1]. The aleatoric uncertainty is the mean
+                entropy of the passes, the epistemic one the entropy of the mean
+                minus it. For regression, the mean prediction and its standard
+                deviation over the passes.
+        """
         with torch.no_grad():
             self.net.eval()
 

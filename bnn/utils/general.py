@@ -36,6 +36,15 @@ def batch_weight(
 
 
 class KLLoss(nn.Module):
+    """The likelihood cost plus the KL-Divergence, weighted per batch.
+
+    Args:
+        likelihood_cost (nn.Module): Called with the outputs of one forward pass
+            and the targets. Defaults to the summed cross-entropy.
+        batch_weight_method (str): How the KL-Divergence is weighted per batch,
+            see `batch_weight`. Defaults to "uniform".
+    """
+
     def __init__(
         self,
         likelihood_cost=nn.CrossEntropyLoss(
@@ -48,7 +57,9 @@ class KLLoss(nn.Module):
         self.batch_weight_method = batch_weight_method
 
     def forward(self, outputs, target, kld, batch_idx, total_batches):
-        """
+        """Averages the likelihood cost over the forward passes and adds the
+        weighted KL-Divergence.
+
         Args:
             outputs (torch.Tensor): Network outputs with the Monte Carlo samples
                 in the first dimension, i.e. of shape (samples, batch, ...). Use

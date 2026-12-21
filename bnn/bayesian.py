@@ -80,6 +80,11 @@ class Bayesian(nn.Module):
 
     Register it with `bnn.convert`, which also makes sure that every forward pass
     samples each tensor once.
+
+    Args:
+        posterior (VariationalDistribution): The posterior around the tensor.
+        prior (PriorDistribution | None): The prior. Without one, the tensor has
+            no KL-Divergence.
     """
 
     def __init__(
@@ -129,6 +134,10 @@ class Bayesian(nn.Module):
         passes in training mode, averaged over these passes. The estimate stays
         the same until the next forward pass in training mode starts a new one,
         or until `reset_kl_divergence`.
+
+        Raises:
+            RuntimeError: If the prior was dropped, or if there is no closed form
+                and no forward pass in training mode since the last reset.
         """
         if self.prior is None:
             raise RuntimeError(
@@ -236,6 +245,13 @@ def kl_divergence(model: nn.Module) -> torch.Tensor:
     training mode, averaged over these passes. The estimate can be computed as
     often as needed and stays the same until the next forward pass in training
     mode starts a new one, or until `bnn.reset_kl_divergence`.
+
+    Args:
+        model (nn.Module): The model.
+
+    Raises:
+        ValueError: If the model has no Bayesian tensors.
+        RuntimeError: As `Bayesian.kl_divergence`.
     """
     kl = [tensor.kl_divergence() for tensor in _bayesian_tensors(model)]
     if not kl:
@@ -248,6 +264,9 @@ def reset_kl_divergence(model: ModuleType) -> ModuleType:
     forward passes in training mode that should not count, such as of a skipped
     batch.
 
+    Args:
+        model (nn.Module): The model.
+
     Returns:
         The model, so that calls can be chained.
     """
@@ -259,6 +278,10 @@ def reset_kl_divergence(model: ModuleType) -> ModuleType:
 def mean_sampling(model: ModuleType, enable: bool = True) -> ModuleType:
     """Makes all Bayesian tensors of a model return the mean of their posterior
     instead of a sample, or random samples again with `enable=False`.
+
+    Args:
+        model (nn.Module): The model.
+        enable (bool): Whether to return the means. Defaults to True.
 
     Returns:
         The model, so that calls can be chained.
@@ -278,6 +301,10 @@ def cache_samples(model: ModuleType, enable: bool = True) -> ModuleType:
     memory when predicting without gradients, if no layer reads a tensor twice
     and no tensors are tied.
 
+    Args:
+        model (nn.Module): The model.
+        enable (bool): Whether to cache the samples. Defaults to True.
+
     Returns:
         The model, so that calls can be chained.
     """
@@ -295,6 +322,9 @@ def drop_priors(model: ModuleType) -> ModuleType:
     The priors are only needed for the KL-Divergence in training. Use this to
     deploy a model that keeps sampling, for example to estimate uncertainties.
 
+    Args:
+        model (nn.Module): The model.
+
     Returns:
         The model, so that calls can be chained.
     """
@@ -311,8 +341,16 @@ def to_deterministic(model: ModuleType) -> ModuleType:
     the regularization in training. Only the Bayesian parametrizations are
     removed: other parametrizations of the tensors stay, also random ones.
 
+    Args:
+        model (nn.Module): The model.
+
     Returns:
         The model, so that calls can be chained.
+
+    Raises:
+        ValueError: If a tensor has parametrizations before its Bayesian one and
+            the mean of its posterior differs from its location, so that they
+            can not take the mean.
     """
     found = []
     for module in model.modules():
