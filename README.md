@@ -14,21 +14,13 @@
 
 </div>
 
-**bnn** turns PyTorch models into Bayesian neural networks. Every prediction comes
-with an estimate of how uncertain the model is about it, split into the noise in
-the data (aleatoric) and the model's own lack of knowledge (epistemic), so you can
-tell when not to trust an output.
+**bnn** turns PyTorch models into Bayesian neural networks. Every prediction comes with an estimate of how uncertain the model is about it, split into the noise in the data (aleatoric) and the model's own lack of knowledge (epistemic), so you can tell when not to trust an output.
 
-- **Convert existing models:** `bnn.convert` makes a pretrained model Bayesian in
-  one call, with priors centered on its trained weights.
-- **Drop-in layers:** `BLinear`, `BConv1d`, `BConv2d`, `BConvTranspose1d` and
-  `BConvTranspose2d` take the place of their PyTorch counterparts.
-- **Uncertainty built in:** `predict` returns the mean prediction together with
-  its aleatoric and epistemic uncertainty.
-- **Ready for deployment:** switch to the posterior means for deterministic
-  outputs, and drop everything that is only needed for training.
-- **Tested widely:** CI tests every PyTorch minor release since 2.0, every week
-  and before each release.
+- **Convert existing models:** `bnn.convert` makes a pretrained model Bayesian in one call, with priors centered on its trained weights.
+- **Drop-in layers:** Bayesian versions of the linear and convolutional layers take the place of their PyTorch counterparts.
+- **Uncertainty built in:** `predict` returns the mean prediction together with its aleatoric and epistemic uncertainty.
+- **Ready for deployment:** drop what is only needed for training, and optionally the random sampling, for a smaller, deterministic model.
+- **Tested widely:** CI tests every PyTorch minor release since 2.0.
 
 # Installation
 
@@ -40,8 +32,7 @@ pip install bnn-pytorch
 
 # Quick start
 
-Make the last layer of a pretrained ResNet Bayesian, fine-tune it, and see how
-sure it is about its predictions:
+Make the last layer of a pretrained ResNet Bayesian, fine-tune it, and see how sure it is about its predictions:
 
 ```python
 from torchvision.models import resnet18
@@ -63,17 +54,13 @@ for batch_idx, (x, y) in enumerate(train_loader):
 probabilities, aleatoric, epistemic = trainer.predict(x, samples=10)
 ```
 
-A high epistemic uncertainty points to inputs that are unlike the training data:
-a cue to hand the decision to a human, or to collect more data of that kind.
+A high epistemic uncertainty points to inputs that are unlike the training data: a cue to hand the decision to a human, or to collect more data of that kind.
 
 # Usage
 
 ## Building a model
 
-Each forward pass through a Bayesian layer samples new weights from the layer's
-variational posterior. Build the model as a `BModule`, for example with
-`bnn.Sequential`, so that it collects the KL-Divergence of its layers. An
-existing `nn.Module` can be wrapped with `bnn.BayesNetWrapper`.
+Each forward pass through a Bayesian layer samples new weights from the layer's variational posterior. Build the model as a `BModule`, for example with `bnn.Sequential`, so that it collects the KL-Divergence of its layers. An existing `nn.Module` can be wrapped with `bnn.BayesNetWrapper`.
 
 ```python
 from torch import nn
@@ -89,11 +76,7 @@ model = bnn.Sequential(
 
 ## Training and prediction
 
-`BayesNetTrainer` minimizes the likelihood cost plus the KL-Divergence, weighted
-per batch. `predict` averages several forward passes. For classification, it
-returns the mean class probabilities together with the aleatoric and epistemic
-uncertainty, both normalized to [0, 1]; for regression, the mean prediction and
-its standard deviation.
+`BayesNetTrainer` minimizes the likelihood cost plus the KL-Divergence, weighted per batch. `predict` averages several forward passes. For classification, it returns the mean class probabilities together with the aleatoric and epistemic uncertainty, both normalized to [0, 1]; for regression, the mean prediction and its standard deviation.
 
 ```python
 from bnn.utils import BayesNetTrainer
@@ -107,16 +90,11 @@ for epoch in range(10):
 probabilities, aleatoric, epistemic = trainer.predict(x, samples=10)
 ```
 
-`batch_idx` starts at 0. See
-[`bnn/examples/fully_bayesian.py`](https://github.com/RonMcKay/bnn/blob/main/bnn/examples/fully_bayesian.py)
-for a complete example.
+`batch_idx` starts at 0. See [`bnn/examples/fully_bayesian.py`](https://github.com/RonMcKay/bnn/blob/main/bnn/examples/fully_bayesian.py) for a complete example.
 
 ## Converting an existing model
 
-`bnn.convert` replaces the layers of a model, for example a pretrained one, by
-their Bayesian versions. The weights become the means of the posteriors, so with
-mean sampling the converted model gives the same outputs. Layers without a
-Bayesian version, such as normalization layers, stay as they are.
+`bnn.convert` replaces the layers of a model, for example a pretrained one, by their Bayesian versions. The weights become the means of the posteriors, so with mean sampling the converted model gives the same outputs. Layers without a Bayesian version, such as normalization layers, stay as they are.
 
 ```python
 from torchvision.models import resnet50
@@ -129,37 +107,32 @@ model = bnn.convert(
 )
 ```
 
-The `prior` keeps the model close to the pretrained weights; without it, the
-layers get their default prior, centered at zero. To convert only some layers,
-pass `include`, for example `include=lambda name, module: name == "fc"` for a
-Bayesian last layer.
+The `prior` keeps the model close to the pretrained weights; without it, the layers get their default prior, centered at zero. To convert only some layers, pass `include`, for example `include=lambda name, module: name == "fc"` for a Bayesian last layer.
 
 ## Mean sampling and deployment
 
-With mean sampling, every forward pass uses the posterior means instead of
-random weights, which makes the model deterministic:
+With mean sampling, every forward pass uses the posterior means instead of random weights, which makes the model deterministic:
 
 ```python
 model.mean_sampling()  # use the posterior means
 model.mean_sampling(enable=False)  # sample random weights again
 ```
 
-To prepare a model for deployment, drop what is only needed for random sampling
-and for training. This enables mean sampling for good and can not be undone:
+The priors are only needed for training, so a deployed model can always drop them:
 
 ```python
-model = model.drop_unused_parameters().drop_priors().eval()
+model = model.drop_priors().eval()
 ```
 
-Like `train()` and `eval()`, `mean_sampling()`, `drop_unused_parameters()` and
-`drop_priors()` return the model, so calls can be chained.
+If the deployed model should be deterministic, it can also drop the parameters that are only needed for random sampling. This makes the model smaller, for example on the GPU, but it switches on mean sampling for good: the model can no longer quantify its uncertainty, and this can not be undone.
+
+```python
+model = model.drop_priors().drop_unused_parameters().eval()
+```
 
 # Citing bnn
 
-If you use `bnn` in your research, please cite it. The
-[`CITATION.cff`](https://github.com/RonMcKay/bnn/blob/main/CITATION.cff) file
-holds the citation, and the "Cite this repository" button on the
-[GitHub page](https://github.com/RonMcKay/bnn) turns it into APA or BibTeX.
+If you use `bnn` in your research, please cite it. The [`CITATION.cff`](https://github.com/RonMcKay/bnn/blob/main/CITATION.cff) file holds the citation, and the "Cite this repository" button on the [GitHub page](https://github.com/RonMcKay/bnn) turns it into APA or BibTeX.
 
 # Acknowledgements
 
@@ -170,5 +143,4 @@ The following repositories were partly a basis for this package:
 
 # Contributing
 
-Contributions are welcome. See [CONTRIBUTING.md](https://github.com/RonMcKay/bnn/blob/main/CONTRIBUTING.md) for how to set
-up a development environment and run the checks.
+Contributions are welcome. See [CONTRIBUTING.md](https://github.com/RonMcKay/bnn/blob/main/CONTRIBUTING.md) for how to set up a development environment and run the checks.
