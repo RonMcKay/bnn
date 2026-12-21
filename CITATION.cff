@@ -5,6 +5,7 @@ type: software
 authors:
   - given-names: Philipp
     family-names: Oberdiek
+    orcid: "https://orcid.org/0000-0002-2951-8925"
 abstract: >-
   bnn turns PyTorch models into Bayesian neural networks trained with variational
   inference. It provides Bayesian versions of the linear and convolutional layers,

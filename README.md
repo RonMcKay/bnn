@@ -154,19 +154,6 @@ model = model.drop_unused_parameters().drop_priors().eval()
 Like `train()` and `eval()`, `mean_sampling()`, `drop_unused_parameters()` and
 `drop_priors()` return the model, so calls can be chained.
 
-# Related projects
-
-`bnn` learns a distribution over the weights with variational inference (Bayes
-by Backprop). Other PyTorch libraries for uncertainty take different routes:
-
-- [laplace-torch](https://pypi.org/project/laplace-torch/) fits a Laplace
-  approximation after training, without changing how the model is trained.
-- [Pyro](https://pypi.org/project/pyro-ppl/) is a general probabilistic
-  programming language, for models beyond Bayesian layers.
-- [bayesian-torch](https://pypi.org/project/bayesian-torch/) and
-  [BLiTZ](https://pypi.org/project/blitz-bayesian-pytorch/) are further libraries
-  of variational Bayesian layers.
-
 # Citing bnn
 
 If you use `bnn` in your research, please cite it. The
