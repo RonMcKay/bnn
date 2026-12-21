@@ -2,6 +2,7 @@ cff-version: 1.2.0
 message: "If you use bnn in your research, please cite it as below."
 title: "bnn: Bayesian neural networks for PyTorch"
 type: software
+doi: 10.5281/zenodo.25501875
 authors:
   - given-names: Philipp
     family-names: Oberdiek
@@ -12,7 +13,7 @@ abstract: >-
   converts existing models such as pretrained ones, and returns predictions
   together with their aleatoric and epistemic uncertainty.
 repository-code: "https://github.com/RonMcKay/bnn"
-url: "https://pypi.org/project/bnn-pytorch/"
+url: "https://ronmckay.github.io/bnn/"
 license: MIT
 keywords:
   - bayesian-neural-networks
