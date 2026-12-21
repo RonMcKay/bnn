@@ -113,6 +113,30 @@ jobs:
       - name: Test the built wheel
         run: .github/scripts/smoke_test_wheel.sh dist/*.whl
 
+  docs:
+    name: docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install UV
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: true
+
+      # The API reference is read from the source, so neither bnn nor torch is
+      # installed.
+      - name: Install locked docs tools
+        run: uv sync --locked --only-group docs
+
+      # Strict (see zensical.toml): broken links and snippets fail the build.
+      - name: Build the documentation
+        run: uv run --no-sync zensical build --clean
+
   # One stable check name for branch protection, independent of the matrix
   # job names (which change whenever a new torch or Python is released).
   ci-passed:
@@ -122,6 +146,7 @@ jobs:
       - lint
       - tests
       - package
+      - docs
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

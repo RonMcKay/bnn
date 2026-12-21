@@ -1,0 +1,58 @@
+/* Colors of the banner: violet, pink and teal on a dark navy. */
+
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #7c3aed;
+  --md-primary-fg-color--light: #a78bfa;
+  --md-primary-fg-color--dark: #5b21b6;
+  --md-primary-bg-color: #ffffff;
+  --md-accent-fg-color: #db2777;
+  --md-accent-fg-color--transparent: #db27771a;
+  --md-typeset-a-color: #6d28d9;
+  --md-code-hl-keyword-color: #7c3aed;
+  --md-code-hl-function-color: #9333ea;
+  --md-code-hl-string-color: #0f766e;
+  --md-code-hl-number-color: #db2777;
+  --md-code-hl-constant-color: #6d28d9;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-hue: 235;
+  --md-default-bg-color: #0b0f24;
+  --md-default-bg-color--light: #0b0f24b3;
+  --md-default-fg-color: #f5f6ffd1;
+  --md-default-fg-color--light: #b9bde0;
+  --md-code-bg-color: #12163a;
+  --md-code-bg-color--light: #12163ae6;
+  --md-code-fg-color: #e3e0ff;
+  --md-footer-bg-color: #12163a;
+  --md-footer-bg-color--dark: #0b0f24;
+  --md-primary-fg-color: #a78bfa;
+  --md-primary-fg-color--light: #c4b5fd;
+  --md-primary-fg-color--dark: #7c3aed;
+  --md-primary-bg-color: #0b0f24;
+  --md-accent-fg-color: #f472b6;
+  --md-accent-fg-color--transparent: #f472b61a;
+  --md-typeset-a-color: #a78bfa;
+  --md-code-hl-keyword-color: #a78bfa;
+  --md-code-hl-function-color: #c4b5fd;
+  --md-code-hl-string-color: #2dd4bf;
+  --md-code-hl-number-color: #f472b6;
+  --md-code-hl-constant-color: #a78bfa;
+}
+
+:root {
+  --doc-symbol-function-fg-color: #8b5cf6;
+  --doc-symbol-method-fg-color: #8b5cf6;
+  --doc-symbol-class-fg-color: #14b8a6;
+  --doc-symbol-module-fg-color: #ec4899;
+  --doc-symbol-attribute-fg-color: #ec4899;
+}
+
+.md-typeset h1.bnn-banner {
+  margin: 0 0 1.5em;
+}
+
+.md-typeset h1.bnn-banner img {
+  display: block;
+  border-radius: 0.6rem;
+}

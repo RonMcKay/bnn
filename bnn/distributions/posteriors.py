@@ -15,21 +15,34 @@ class VariationalDistribution(nn.Module):
     """
 
     def distribution(self, location: torch.Tensor) -> distributions.Distribution:
+        """The posterior around `location` as a `torch.distributions`
+        distribution."""
         raise NotImplementedError
 
     def mean(self, location: torch.Tensor) -> torch.Tensor:
+        """Mean of the posterior around `location`."""
         return self.distribution(location).mean
 
     def rsample(self, location: torch.Tensor) -> torch.Tensor:
+        """Sample of the posterior around `location`, differentiable with respect
+        to the location and the parameters of the posterior."""
         return self.distribution(location).rsample()
 
     def log_prob(self, location: torch.Tensor, sample: torch.Tensor) -> torch.Tensor:
+        """Logarithm of the density at `sample` of the posterior around
+        `location`, per element."""
         return self.distribution(location).log_prob(sample)
 
 
 class DiagonalNormal(VariationalDistribution):
     """Normal distribution around the tensor, with the standard deviation
-    `softplus(rho)` per element. A scalar `rho` shares one standard deviation."""
+    `softplus(rho)` per element.
+
+    Args:
+        rho (float | torch.Tensor): Sets the standard deviation. A scalar shares
+            one standard deviation between all elements, a tensor of the shape of
+            the location gives each element its own.
+    """
 
     # `rho` sets the standard deviation: weight decay would increase it.
     _no_weight_decay = ("rho",)
@@ -53,7 +66,12 @@ class DiagonalNormal(VariationalDistribution):
 
 class Uniform(VariationalDistribution):
     """Uniform distribution around the tensor, from `location - softplus(rho)`
-    to `location + softplus(rho)`."""
+    to `location + softplus(rho)`.
+
+    Args:
+        rho (float | torch.Tensor): Sets the half width, like the `rho` of
+            `DiagonalNormal`.
+    """
 
     _no_weight_decay = ("rho",)
 

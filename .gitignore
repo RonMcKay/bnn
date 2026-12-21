@@ -10,6 +10,7 @@ coverage.xml
 build/
 dist/
 htmlcov/
+site/
 
 !.github/
 !.github/**

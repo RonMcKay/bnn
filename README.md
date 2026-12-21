@@ -6,6 +6,7 @@
 [![Downloads](https://img.shields.io/pepy/dt/bnn-pytorch)](https://pepy.tech/projects/bnn-pytorch)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab?logo=python&logoColor=white)](https://pypi.org/project/bnn-pytorch/)
 [![PyTorch 2.1+](https://img.shields.io/badge/PyTorch-2.1%2B-ee4c2c?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![Docs](https://img.shields.io/badge/docs-ronmckay.github.io%2Fbnn-a78bfa)](https://ronmckay.github.io/bnn/)
 
 [![CI](https://github.com/RonMcKay/bnn/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/RonMcKay/bnn/actions/workflows/ci.yml?query=branch%3Amain)
 [![Coverage](https://codecov.io/gh/RonMcKay/bnn/branch/main/graph/badge.svg)](https://codecov.io/gh/RonMcKay/bnn)
@@ -14,6 +15,7 @@
 
 </div>
 
+<!-- --8<-- [start:intro] -->
 **bnn** turns PyTorch models into Bayesian neural networks. Every prediction comes with an estimate of how uncertain the model is about it, split into the noise in the data (aleatoric) and the model's own lack of knowledge (epistemic), so you can tell when not to trust an output.
 
 - **Convert existing models:** `bnn.convert` makes a pretrained model Bayesian in one call, with priors centered on its trained weights.
@@ -22,16 +24,22 @@
 - **Ready for deployment:** drop what is only needed for training, and optionally the random sampling, for a smaller, deterministic model.
 - **Tested widely:** CI tests every PyTorch minor release since 2.1.
 
+<!-- --8<-- [end:intro] -->
+
 # Installation
 
+<!-- --8<-- [start:installation] -->
 ```
 pip install bnn-pytorch
 ```
 
 `bnn-pytorch` requires Python 3.11+ and PyTorch 2.1+, and is imported as `bnn`.
 
+<!-- --8<-- [end:installation] -->
+
 # Quick start
 
+<!-- --8<-- [start:quick-start] -->
 Make the last layer of a pretrained ResNet Bayesian, fine-tune it, and see how sure it is about its predictions:
 
 ```python
@@ -56,7 +64,11 @@ probabilities, aleatoric, epistemic = trainer.predict(x, samples=10)
 
 A high epistemic uncertainty points to inputs that are unlike the training data: a cue to hand the decision to a human, or to collect more data of that kind.
 
+<!-- --8<-- [end:quick-start] -->
+
 # Usage
+
+The [documentation](https://ronmckay.github.io/bnn/) has the full user guide and the API reference.
 
 ## Building a model
 
