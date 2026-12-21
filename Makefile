@@ -1,5 +1,5 @@
 .PHONY: all setup install pre-commit test test-unit lint format format-check \
-	lock-check build docs docs-serve example-smoke test-compat test-matrix wheel-smoke \
+	lock-check build docs docs-serve test-notebooks example-smoke test-compat test-matrix wheel-smoke \
 	next-version clean
 
 all: test
@@ -44,6 +44,9 @@ docs:
 
 docs-serve:
 	uv run zensical serve
+
+test-notebooks:
+	uv run pytest tests/test_notebooks.py
 
 example-smoke:
 	uv run pytest tests/test_examples.py

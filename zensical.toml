@@ -16,6 +16,10 @@ nav = [
     "guide/deployment.md",
     "guide/performance.md",
   ] },
+  { "Examples" = [
+    "examples/regression.ipynb",
+    "examples/out-of-distribution.ipynb",
+  ] },
   { "API reference" = [
     "api/bnn.md",
     "api/distributions.md",
@@ -68,6 +72,9 @@ pymdownx.highlight.anchor_linenums = true
 pymdownx.inlinehilite = {}
 pymdownx.snippets.check_paths = true
 pymdownx.superfences = {}
+
+[project.plugins.mkdocs-jupyter]
+include = ["*.ipynb"]
 
 [project.plugins.mkdocstrings.handlers.python]
 paths = ["."]

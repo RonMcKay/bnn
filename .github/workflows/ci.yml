@@ -137,6 +137,37 @@ jobs:
       - name: Build the documentation
         run: uv run --no-sync zensical build --clean
 
+  # Runs a short version of each example notebook (BNN_SMOKE_TEST), so that
+  # API changes can not break them unnoticed.
+  notebooks:
+    name: notebooks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install UV
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.11.32"
+          enable-cache: false
+
+      - name: Install Python 3.13 and the latest torch (CPU)
+        run: .github/scripts/setup_torch_env.sh .venv 3.13 latest
+
+      - name: Install torchvision and the notebook tools
+        run: |
+          torch_version=$(uv pip show --python .venv torch | awk '/^Version:/ {print $2}')
+          constraints="$RUNNER_TEMP/notebook-constraints.txt"
+          uv export --locked --only-group notebooks \
+            --no-hashes --no-emit-project --no-header --quiet --output-file "$constraints"
+          uv pip install --python .venv --constraint "$constraints" --group notebooks \
+            --torch-backend cpu "torch==$torch_version" torchvision
+
+      - name: Run the example notebooks
+        run: uv run --no-sync pytest tests/test_notebooks.py
+
   # One stable check name for branch protection, independent of the matrix
   # job names (which change whenever a new torch or Python is released).
   ci-passed:
@@ -147,6 +178,7 @@ jobs:
       - tests
       - package
       - docs
+      - notebooks
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

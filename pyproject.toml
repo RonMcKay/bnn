@@ -52,14 +52,26 @@ docs = [
     # mike only works with Zensical in this fork, which is not on PyPI.
     "mike @ git+https://github.com/squidfunk/mike.git@c6935e99fd13a3a4e752393febf08f69940e337c",
     "mkdocstrings-python>=2.0",
+    # Render the example notebooks.
+    "jupytext>=1.13.8,<2",
+    "nbconvert>=7.2.9,<8",
     # Formats the signatures in the API reference.
     "ruff",
     "zensical>=0.1.7",
+]
+# Runs the example notebooks in docs/examples, together with torchvision, which
+# has to match the installed torch and is therefore not pinned here.
+notebooks = [
+    "ipykernel",
+    "matplotlib",
+    "nbclient",
+    "nbformat",
 ]
 dev = [
     { include-group = "test" },
     { include-group = "lint" },
     { include-group = "docs" },
+    { include-group = "notebooks" },
     "pre-commit",
 ]
 
