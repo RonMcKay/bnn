@@ -343,6 +343,7 @@ def test_state_dict_round_trip():
     )
 
 
+@pytest.mark.skipif(not hasattr(torch.jit, "trace"), reason="removed in torch 2.16")
 def test_tracing_a_converted_model():
     model = bnn.mean_sampling(bnn.convert(_CallsTwice(nn.Linear(3, 3))))
     x = torch.randn(2, 3)
