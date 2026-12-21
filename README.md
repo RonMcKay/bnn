@@ -104,7 +104,7 @@ for epoch in range(10):
 probabilities, aleatoric, epistemic = trainer.predict(x, samples=10)
 ```
 
-`batch_idx` starts at 0. See [`bnn/examples/fully_bayesian.py`](https://github.com/RonMcKay/bnn/blob/main/bnn/examples/fully_bayesian.py) for a complete example.
+`batch_idx` starts at 0. An [example notebook](https://ronmckay.github.io/bnn/latest/examples/regression/), which also runs on Colab, shows the uncertainty in regression.
 
 ## Converting an existing model
 
