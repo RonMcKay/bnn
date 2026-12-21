@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use bnn in your research, please cite it as below."
+title: "bnn: Bayesian neural networks for PyTorch"
+type: software
+authors:
+  - given-names: Philipp
+    family-names: Oberdiek
+    orcid: "https://orcid.org/0000-0002-2951-8925"
+abstract: >-
+  bnn turns PyTorch models into Bayesian neural networks trained with variational
+  inference. It provides Bayesian versions of the linear and convolutional layers,
+  converts existing models such as pretrained ones, and returns predictions
+  together with their aleatoric and epistemic uncertainty.
+repository-code: "https://github.com/RonMcKay/bnn"
+url: "https://pypi.org/project/bnn-pytorch/"
+license: MIT
+keywords:
+  - bayesian-neural-networks
+  - bayes-by-backprop
+  - deep-learning
+  - pytorch
+  - uncertainty
+  - variational-inference
