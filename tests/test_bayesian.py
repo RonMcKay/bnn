@@ -7,7 +7,7 @@ from torch.nn.utils import parametrize
 from torch.nn.utils.parametrizations import spectral_norm, weight_norm
 
 import bnn
-from bnn.bayesian import _state
+from bnn.bayesian import _SamplingPass, _state
 from bnn.distributions.posteriors import DiagonalNormal, VariationalDistribution
 from bnn.distributions.priors import DiagonalNormal as PriorNormal
 
@@ -84,6 +84,15 @@ def test_a_layer_called_twice_samples_once_per_pass_of_the_converted_model():
     assert not torch.equal(unconverted(x), torch.zeros(2, 3))
     assert torch.equal(bnn.convert(unconverted)(x), torch.zeros(2, 3))
     assert torch.equal(bnn.convert(_CallsTwice(nn.Linear(3, 3)))(x), torch.zeros(2, 3))
+
+
+def test_converting_again_attaches_no_second_pass():
+    converted = bnn.convert(nn.Linear(3, 3))
+    bnn.convert(converted, inplace=True)
+    layer = bnn.convert(bnn.BLinear(3, 3), inplace=True)
+
+    assert len(list(_SamplingPass.of(converted))) == 1
+    assert len(list(_SamplingPass.of(layer))) == 1
 
 
 def test_further_parametrizations_see_one_sample_per_pass():
