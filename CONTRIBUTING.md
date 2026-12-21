@@ -2,8 +2,7 @@
 
 ## Setup
 
-Clone the repository (or your fork) and install it with
-[uv](https://docs.astral.sh/uv/):
+Clone the repository (or your fork) and install it with [uv](https://docs.astral.sh/uv/):
 
 ```
 git clone https://github.com/RonMcKay/bnn.git
@@ -21,14 +20,9 @@ Run the same checks as CI with:
 make test
 ```
 
-This runs Ruff formatting and linting, checks that `uv.lock` is up to date, and
-runs the unit tests. Coverage of the `bnn` package must stay at 95% or higher;
-`bnn/examples` is excluded from coverage and smoke-tested separately with
-`make example-smoke`.
+This runs Ruff formatting and linting, checks that `uv.lock` is up to date, and runs the unit tests. Coverage of the `bnn` package must stay at 95% or higher; `bnn/examples` is excluded from coverage and smoke-tested separately with `make example-smoke`.
 
-`bnn-pytorch` supports Python 3.11+ and torch 2.0+, and CI tests it against
-every torch minor release since then. To run the tests against one specific
-combination, for example the oldest supported one:
+`bnn-pytorch` supports Python 3.11+ and torch 2.0+, and CI tests it against every torch minor release since then. To run the tests against one specific combination, for example the oldest supported one:
 
 ```
 make test-compat PYTHON=3.11 TORCH=2.0
@@ -37,9 +31,5 @@ make test-compat PYTHON=3.11 TORCH=2.0
 ## Pull requests
 
 - Open pull requests against `main`.
-- Write commit messages as [Conventional Commits](https://www.conventionalcommits.org/)
-  (`feat: ...`, `fix: ...`, `docs: ...`); CI checks them, and releases and
-  release notes are generated from them.
-- PRs that change dependencies or CI files also need a run of the full
-  compatibility matrix, which a maintainer starts once the PR is otherwise
-  ready.
+- Write commit messages as [Conventional Commits](https://www.conventionalcommits.org/) (`feat: ...`, `fix: ...`, `docs: ...`); CI checks them, and releases and release notes are generated from them.
+- PRs that change dependencies or CI files also need a run of the full compatibility matrix, which a maintainer starts once the PR is otherwise ready.
