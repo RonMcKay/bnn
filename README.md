@@ -14,7 +14,13 @@
 
 </div>
 
-An implementation of bayesian neural networks which I use for research purposes.
+**bnn** turns PyTorch models into Bayesian neural networks. Every prediction comes with an estimate of how uncertain the model is about it, split into the noise in the data (aleatoric) and the model's own lack of knowledge (epistemic), so you can tell when not to trust an output.
+
+- **Convert existing models:** `bnn.convert` makes a pretrained model Bayesian in one call, with priors centered on its trained weights.
+- **Drop-in layers:** Bayesian versions of the linear and convolutional layers take the place of their PyTorch counterparts.
+- **Uncertainty built in:** `predict` returns the mean prediction together with its aleatoric and epistemic uncertainty.
+- **Ready for deployment:** drop what is only needed for training, and optionally the random sampling, for a smaller, deterministic model.
+- **Tested widely:** CI tests every PyTorch minor release since 2.0.
 
 # Installation
 
@@ -24,42 +30,44 @@ pip install bnn-pytorch
 
 `bnn-pytorch` requires Python 3.11+ and PyTorch 2.0+, and is imported as `bnn`.
 
-# Usage
+# Quick start
 
-`bnn` makes the parameters of a model Bayesian: each one gets a variational
-posterior and a prior, and every forward pass samples new weights. The modules
-keep their types, so this works for every PyTorch layer.
-
-`bnn.convert` does this for an existing model, for example a pretrained one.
-The weights become the means of the posteriors, so with mean sampling the
-converted model gives the same outputs. Normalization layers stay as they are.
+Make the last layer of a pretrained ResNet Bayesian, fine-tune it, and see how sure it is about its predictions:
 
 ```python
-from torchvision.models import resnet50
+from torchvision.models import resnet18
 
 import bnn
 from bnn.distributions.priors import DiagonalNormal
+from bnn.utils import BayesNetTrainer
 
 model = bnn.convert(
-    resnet50(weights="IMAGENET1K_V2"),
-    prior=lambda name, value: DiagonalNormal(value, 0.01),
+    resnet18(weights="IMAGENET1K_V1"),
+    include=lambda name, module: name == "fc",
+    prior=lambda name, weight: DiagonalNormal(weight, 0.01),
 )
+trainer = BayesNetTrainer(model, learning_rate=1e-4, task="classification")
+
+for batch_idx, (x, y) in enumerate(train_loader):
+    trainer.fit(x, y, batch_idx=batch_idx, total_batches=len(train_loader))
+
+probabilities, aleatoric, epistemic = trainer.predict(x, samples=10)
 ```
 
-The `prior` keeps the model close to the pretrained weights; without it, the
-parameters get the default prior, centered at zero. To convert only some layers,
-pass `include`, for example `include=lambda name, module: name == "fc"` for a
-Bayesian last layer. `posterior` chooses the posteriors in the same way.
+A high epistemic uncertainty points to inputs that are unlike the training data: a cue to hand the decision to a human, or to collect more data of that kind.
 
-For a model built from scratch, `bnn` also provides Bayesian versions of the
-PyTorch layers: `BLinear`, `BConv1d`, `BConv2d`, `BConv3d`, `BConvTranspose1d`,
-`BConvTranspose2d` and `BConvTranspose3d`. They take the arguments of their
-PyTorch layers and can be combined with any other module:
+# Usage
+
+## Building a model
+
+Each forward pass through a Bayesian layer samples new weights from the layer's variational posterior. Build the model as a `BModule`, for example with `bnn.Sequential`, so that it collects the KL-Divergence of its layers. An existing `nn.Module` can be wrapped with `bnn.BayesNetWrapper`.
 
 ```python
 from torch import nn
 
-model = nn.Sequential(
+import bnn
+
+model = bnn.Sequential(
     bnn.BLinear(4, 32),
     nn.ReLU(),
     bnn.BLinear(32, 3),
@@ -68,15 +76,7 @@ model = nn.Sequential(
 
 ## Training and prediction
 
-The loss is the likelihood cost plus the KL-Divergence of the posteriors from
-the priors, `bnn.kl_divergence(model)`. It is computed in closed form where
-`torch.distributions` has one, and otherwise estimated from the forward passes
-in training mode since the last call.
-
-`BayesNetTrainer` minimizes this loss, with the KL-Divergence weighted per
-batch. `predict` averages several forward passes and returns, for
-classification, the mean class probabilities together with the aleatoric and
-epistemic uncertainty.
+`BayesNetTrainer` minimizes the likelihood cost plus the KL-Divergence, weighted per batch. `predict` averages several forward passes. For classification, it returns the mean class probabilities together with the aleatoric and epistemic uncertainty, both normalized to [0, 1]; for regression, the mean prediction and its standard deviation.
 
 ```python
 from bnn.utils import BayesNetTrainer
@@ -90,48 +90,49 @@ for epoch in range(10):
 probabilities, aleatoric, epistemic = trainer.predict(x, samples=10)
 ```
 
-`batch_idx` starts at 0. See
-[`bnn/examples/fully_bayesian.py`](https://github.com/RonMcKay/bnn/blob/main/bnn/examples/fully_bayesian.py)
-for a complete example.
+`batch_idx` starts at 0. See [`bnn/examples/fully_bayesian.py`](https://github.com/RonMcKay/bnn/blob/main/bnn/examples/fully_bayesian.py) for a complete example.
+
+## Converting an existing model
+
+`bnn.convert` replaces the layers of a model, for example a pretrained one, by their Bayesian versions. The weights become the means of the posteriors, so with mean sampling the converted model gives the same outputs. Layers without a Bayesian version, such as normalization layers, stay as they are.
+
+```python
+from torchvision.models import resnet50
+
+from bnn.distributions.priors import DiagonalNormal
+
+model = bnn.convert(
+    resnet50(weights="IMAGENET1K_V2"),
+    prior=lambda name, weight: DiagonalNormal(weight, 0.01),
+)
+```
+
+The `prior` keeps the model close to the pretrained weights; without it, the layers get their default prior, centered at zero. To convert only some layers, pass `include`, for example `include=lambda name, module: name == "fc"` for a Bayesian last layer.
 
 ## Mean sampling and deployment
 
-With mean sampling, every forward pass uses the posterior means instead of
-random weights, which makes the model deterministic:
+With mean sampling, every forward pass uses the posterior means instead of random weights, which makes the model deterministic:
 
 ```python
-bnn.mean_sampling(model)  # use the posterior means
-bnn.mean_sampling(model, enable=False)  # sample random weights again
+model.mean_sampling()  # use the posterior means
+model.mean_sampling(enable=False)  # sample random weights again
 ```
 
-There are two ways to deploy a trained model. To keep sampling, for example to
-estimate uncertainties, drop the priors, which are only needed for training:
+The priors are only needed for training, so a deployed model can always drop them:
 
 ```python
-model = bnn.drop_priors(model).eval()
+model = model.drop_priors().eval()
 ```
 
-If the model was Bayesian only for the regularization in training,
-`bnn.to_deterministic` replaces every Bayesian parameter by its posterior mean.
-The result is the plain PyTorch model, whose state dict fits the original
-architecture:
+If the deployed model should be deterministic, it can also drop the parameters that are only needed for random sampling. This makes the model smaller, for example on the GPU, but it switches on mean sampling for good: the model can no longer quantify its uncertainty, and this can not be undone.
 
 ```python
-model = bnn.to_deterministic(model).eval()
+model = model.drop_priors().drop_unused_parameters().eval()
 ```
 
-## Saving and loading
+# Citing bnn
 
-A Bayesian model can not be pickled, so `torch.save(model)` fails. Save its
-state dict instead, and load it into a model that was converted or built in the
-same way:
-
-```python
-import torch
-
-torch.save(model.state_dict(), "model.pt")
-model.load_state_dict(torch.load("model.pt"))
-```
+If you use `bnn` in your research, please cite it. The [`CITATION.cff`](https://github.com/RonMcKay/bnn/blob/main/CITATION.cff) file holds the citation, and the "Cite this repository" button on the [GitHub page](https://github.com/RonMcKay/bnn) turns it into APA or BibTeX.
 
 # Acknowledgements
 
@@ -142,5 +143,4 @@ The following repositories were partly a basis for this package:
 
 # Contributing
 
-Contributions are welcome. See [CONTRIBUTING.md](https://github.com/RonMcKay/bnn/blob/main/CONTRIBUTING.md) for how to set
-up a development environment and run the checks.
+Contributions are welcome. See [CONTRIBUTING.md](https://github.com/RonMcKay/bnn/blob/main/CONTRIBUTING.md) for how to set up a development environment and run the checks.
