@@ -5,7 +5,7 @@
 [![PyPI](https://img.shields.io/pypi/v/bnn-pytorch?label=PyPI&color=8b5cf6)](https://pypi.org/project/bnn-pytorch/)
 [![Downloads](https://img.shields.io/pepy/dt/bnn-pytorch)](https://pepy.tech/projects/bnn-pytorch)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab?logo=python&logoColor=white)](https://pypi.org/project/bnn-pytorch/)
-[![PyTorch 2.0+](https://img.shields.io/badge/PyTorch-2.0%2B-ee4c2c?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![PyTorch 2.1+](https://img.shields.io/badge/PyTorch-2.1%2B-ee4c2c?logo=pytorch&logoColor=white)](https://pytorch.org/)
 
 [![CI](https://github.com/RonMcKay/bnn/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/RonMcKay/bnn/actions/workflows/ci.yml?query=branch%3Amain)
 [![Coverage](https://codecov.io/gh/RonMcKay/bnn/branch/main/graph/badge.svg)](https://codecov.io/gh/RonMcKay/bnn)
@@ -20,7 +20,7 @@
 - **Drop-in layers:** Bayesian versions of the linear and convolutional layers take the place of their PyTorch counterparts.
 - **Uncertainty built in:** `predict` returns the mean prediction together with its aleatoric and epistemic uncertainty.
 - **Ready for deployment:** drop what is only needed for training, and optionally the random sampling, for a smaller, deterministic model.
-- **Tested widely:** CI tests every PyTorch minor release since 2.0.
+- **Tested widely:** CI tests every PyTorch minor release since 2.1.
 
 # Installation
 
@@ -28,7 +28,7 @@
 pip install bnn-pytorch
 ```
 
-`bnn-pytorch` requires Python 3.11+ and PyTorch 2.0+, and is imported as `bnn`.
+`bnn-pytorch` requires Python 3.11+ and PyTorch 2.1+, and is imported as `bnn`.
 
 # Quick start
 

@@ -8,7 +8,7 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.11"
-dependencies = ["torch>=2.0"]
+dependencies = ["torch>=2.1"]
 keywords = [
     "bayesian-neural-networks",
     "bayes-by-backprop",

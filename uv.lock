@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11"
 
 [[package]]
@@ -38,7 +38,7 @@ test = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "torch", specifier = ">=2.0" }]
+requires-dist = [{ name = "torch", specifier = ">=2.1" }]
 
 [package.metadata.requires-dev]
 dev = [

@@ -42,7 +42,7 @@ example-smoke:
 	uv run pytest tests/test_examples.py
 
 # Reproduce one CI matrix job in an isolated env, e.g.
-#   make test-compat PYTHON=3.11 TORCH=2.0
+#   make test-compat PYTHON=3.11 TORCH=2.1
 #   make test-compat PYTHON=3.15 TORCH=nightly
 PYTHON ?= 3.11
 TORCH ?= latest
