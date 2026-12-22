@@ -28,6 +28,13 @@ probabilities, aleatoric, epistemic = trainer.predict(x, samples=10)
 
 The aleatoric uncertainty is the mean entropy of the passes: the noise that the model sees in the data. The epistemic uncertainty is the entropy of the mean prediction minus the aleatoric one: how much the passes disagree, which is high for inputs unlike the training data.
 
+`task` only sets what `predict` returns. For any other task, or to calculate something else, `sample_outputs` returns the outputs of all forward passes, stacked in the first dimension:
+
+```python
+outputs = trainer.sample_outputs(x, samples=100)
+lower, upper = outputs.quantile(0.05, dim=0), outputs.quantile(0.95, dim=0)
+```
+
 ## Your own training loop
 
 Add `bnn.kl_divergence(model)` to the loss, after the forward pass. If the likelihood cost is the mean over the samples of a batch, as by default in PyTorch, divide the KL-Divergence by the size of the training set:

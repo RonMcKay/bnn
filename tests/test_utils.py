@@ -157,6 +157,23 @@ def test_regression_trainer_fit_predict_without_scheduling():
     assert uncertainty.shape == torch.Size([3, 1])
 
 
+def test_trainer_sample_outputs_returns_every_forward_pass():
+    trainer = BayesNetTrainer(BLinear(2, 3).train())
+    x = torch.randn(4, 2)
+
+    torch.manual_seed(0)
+    outputs = trainer.sample_outputs(x, samples=5)
+    torch.manual_seed(0)
+    predictions = trainer.predict(x, samples=5)
+
+    assert outputs.shape == (5, 4, 3)
+    assert not outputs.requires_grad
+    assert not trainer.net.training
+    assert not torch.equal(outputs[0], outputs[1])
+    expected = classification_uncertainty(outputs)
+    assert all(torch.equal(a, b) for a, b in zip(predictions, expected))
+
+
 class _RecordingCriterion:
     def __init__(self):
         self.klds = []

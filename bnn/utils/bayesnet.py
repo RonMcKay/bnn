@@ -118,8 +118,9 @@ class BayesNetTrainer:
             as likelihood cost.
         weight_decay (float): Weight decay of all parameters except those of the
             posteriors. Defaults to 0.
-        task (str): "classification" or "regression", which sets what `predict`
-            returns. Defaults to "classification".
+        task (str): "classification" or "regression", which only sets what
+            `predict` returns. For any other task, use `sample_outputs` instead of
+            `predict`. Defaults to "classification".
     """
 
     def __init__(
@@ -191,8 +192,32 @@ class BayesNetTrainer:
 
         return loss.item()
 
+    def sample_outputs(self, x, samples=10, return_on_cpu=True):
+        """Outputs of several forward passes in eval mode, without gradients.
+
+        This works for any task, for example with `classification_uncertainty` or
+        with your own statistics over the first dimension.
+
+        Args:
+            x (torch.Tensor): The inputs.
+            samples (int): Number of forward passes. Defaults to 10.
+            return_on_cpu (bool): Whether to move the outputs to the CPU.
+                Defaults to True.
+
+        Returns:
+            torch.Tensor: The outputs of the model, with the forward passes stacked
+                in the first dimension.
+        """
+        self.net.eval()
+        outputs = []
+        with torch.no_grad():
+            for _ in range(samples):
+                output = self.net(x)
+                outputs.append(output.cpu() if return_on_cpu else output)
+        return torch.stack(outputs)
+
     def predict(self, x, samples=10, return_on_cpu=True):
-        """Averages several forward passes in eval mode, without gradients.
+        """Averages the outputs of `sample_outputs` as set by `task`.
 
         Args:
             x (torch.Tensor): The inputs.
@@ -208,24 +233,10 @@ class BayesNetTrainer:
                 minus it. For regression, the mean prediction and its standard
                 deviation over the passes.
         """
-        with torch.no_grad():
-            self.net.eval()
-
-            outputs = []
-            for _ in range(samples):
-                out = self.net(x)
-                if return_on_cpu:
-                    outputs.append(out.data.cpu())
-                else:
-                    outputs.append(out)
-            outputs = torch.stack(outputs)
-
-            if self.task == "classification":
-                return classification_uncertainty(outputs, dim=2)
-            elif self.task == "regression":
-                pred = outputs.mean(0)
-                uncertainty = outputs.std(0)
-                return pred, uncertainty
+        outputs = self.sample_outputs(x, samples, return_on_cpu)
+        if self.task == "classification":
+            return classification_uncertainty(outputs, dim=2)
+        return outputs.mean(0), outputs.std(0)
 
     def _init_optimizer(self, weight_decay, scheduling):
         self.optimizer = optim.Adam(
