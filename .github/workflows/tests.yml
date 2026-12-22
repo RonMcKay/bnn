@@ -1,6 +1,6 @@
-# Reusable test workflow. Called by CI (scope: corners), Compatibility
-# (scope: full, plus experimental as a separate job) and Release (scope: full,
-# on the commit being released).
+# Reusable test workflow. Called by CI (scope: corners), Full matrix (scope:
+# full, on PRs), Compatibility (scope: full, plus experimental as a separate
+# job) and Release (scope: full, on the commit being released).
 name: Tests
 
 on:
