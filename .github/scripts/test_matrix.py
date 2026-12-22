@@ -19,7 +19,8 @@ Scopes:
 ``full``
     ``corners`` plus every torch minor on the oldest Python, every Python on
     the newest torch, and Windows on the newest versions. Runs on every PR
-    once a maintainer starts it, weekly, on demand, and before every release.
+    once a maintainer enables auto-merge, weekly, on demand, and before every
+    release.
 ``experimental``
     Early warnings that are allowed to fail: torch nightly, Pythons that torch
     supports but that are not released yet, and macOS (its hosted runners are
