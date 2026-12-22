@@ -44,6 +44,6 @@ The example notebooks in `docs/examples` are stored with their outputs, which th
 
 - Open pull requests against `main`.
 - Write commit messages as [Conventional Commits](https://www.conventionalcommits.org/) (`feat: ...`, `fix: ...`, `docs: ...`); CI checks them, and releases and release notes are generated from them.
-- Every PR needs a successful run of the full compatibility matrix on its latest commit before it can be merged. A maintainer starts it once the PR is otherwise ready, so the `full-matrix` check stays open until then. A new push needs a new run.
+- Every PR needs a successful run of the full compatibility matrix on its latest commit before it can be merged. A maintainer starts it once the PR is otherwise ready, so the `full-matrix` check stays open until then.
 
-Maintainers start the matrix from the PR: open the waiting `start-full-matrix` check, choose "Review deployments", tick `full-matrix` and confirm with "Approve and deploy". Nothing is deployed; that is only GitHub's name for the approval.
+Maintainers start the matrix with "Enable auto-merge" in the PR, which also merges the PR once all required checks have passed. After a new push, turn auto-merge off and on again to start another run.
