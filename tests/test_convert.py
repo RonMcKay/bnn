@@ -163,6 +163,38 @@ def test_default_prior_is_the_scale_mixture():
 
     assert isinstance(prior, GaussianMixture)
     assert prior.pi == 0.75
+    assert prior.normal1.std == 1.0
+    assert prior.normal2.std == 0.0025
+
+
+def test_the_default_prior_lets_a_model_learn_from_little_data():
+    torch.manual_seed(0)
+    x = torch.randn(200, 4)
+    y = (x[:, 0] > 0).long()
+    model = bnn.convert(nn.Sequential(nn.Linear(4, 32), nn.ReLU(), nn.Linear(32, 2)))
+    optimizer = torch.optim.Adam(model.parameters(), lr=1e-2)
+
+    for _ in range(300):
+        optimizer.zero_grad()
+        loss = nn.functional.cross_entropy(model(x), y)
+        (loss + bnn.kl_divergence(model) / len(x)).backward()
+        optimizer.step()
+
+    bnn.mean_sampling(model)
+    assert (model(x).argmax(1) == y).float().mean() > 0.9
+
+
+def test_loading_a_state_dict_restores_the_prior_it_was_trained_with():
+    saved = bnn.convert(
+        nn.Linear(2, 2), prior=lambda *_: GaussianMixture(0.1, 0.0005, 0.5)
+    )
+    loaded = bnn.convert(nn.Linear(2, 2))
+    loaded.load_state_dict(saved.state_dict())
+
+    for tensor in _bayesian(loaded):
+        assert tensor.prior.normal1.std == pytest.approx(0.1)
+        assert tensor.prior.normal2.std == pytest.approx(0.0005)
+        assert tensor.prior.pi == 0.5
 
 
 def test_torch_transformer():
