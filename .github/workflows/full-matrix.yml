@@ -1,0 +1,64 @@
+# Full compatibility matrix for PRs. The branch ruleset requires the
+# "full-matrix" check, so no PR can be merged without it.
+#
+# The matrix is too large to run on every push, so each run first waits for a
+# maintainer: open the waiting check in the PR and choose "Review deployments",
+# then "Approve and deploy". Nothing is deployed; GitHub just calls it that.
+# Approve once the PR is otherwise ready, because every push starts over.
+#
+# The wait comes from the environment "full-matrix" (repository settings >
+# Environments), which must list the maintainers as required reviewers. Without
+# that rule the matrix would start by itself on every push.
+#
+# PRs from forks work the same way: their code gets a read-only token and no
+# secrets.
+name: Full matrix
+
+on:
+  pull_request:
+    branches:
+      - main
+      - dev
+      - "[0-9]+.x"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-matrix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  approval:
+    name: start-full-matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: full-matrix
+      deployment: false
+    steps:
+      - name: Approved
+        run: echo "A maintainer started the full matrix."
+
+  tests:
+    name: tests
+    needs: approval
+    uses: ./.github/workflows/tests.yml
+    with:
+      scope: full
+
+  # The required check. It must run in every case, because GitHub counts a
+  # skipped job as passed.
+  full-matrix:
+    name: full-matrix
+    needs: tests
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the matrix result
+        env:
+          RESULT: ${{ needs.tests.result }}
+        run: |
+          echo "Full matrix: $RESULT"
+          [ "$RESULT" = success ]

@@ -46,9 +46,4 @@ The example notebooks in `docs/examples` are stored with their outputs, which th
 - Write commit messages as [Conventional Commits](https://www.conventionalcommits.org/) (`feat: ...`, `fix: ...`, `docs: ...`); CI checks them, and releases and release notes are generated from them.
 - Every PR needs a successful run of the full compatibility matrix on its latest commit before it can be merged. A maintainer starts it once the PR is otherwise ready, so the `full-matrix` check stays open until then. A new push needs a new run.
 
-### Running the full matrix (maintainers)
-
-Open [Actions > Compatibility](https://github.com/RonMcKay/bnn/actions/workflows/compat.yml) and choose "Run workflow":
-
-- For a PR from a branch of this repository, pick that branch.
-- For a PR from a fork, keep `main` and enter the PR number. Review the changes first, because this runs the contributor's code. Don't push the fork's branch to this repository instead: its workflow files would then run with access to the repository secrets.
+Maintainers start the matrix from the PR: open the waiting `start-full-matrix` check, choose "Review deployments", tick `full-matrix` and confirm with "Approve and deploy". Nothing is deployed; that is only GitHub's name for the approval.
