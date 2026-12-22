@@ -1,14 +1,15 @@
 # Full compatibility matrix for PRs. The branch ruleset requires the
 # "full-matrix" check, so no PR can be merged without it.
 #
-# The matrix is too large to run on every push, so each run first waits for a
-# maintainer: open the waiting check in the PR and choose "Review deployments",
-# then "Approve and deploy". Nothing is deployed; GitHub just calls it that.
-# Approve once the PR is otherwise ready, because every push starts over.
+# The matrix is too large to run on every push, so a maintainer starts it with
+# "Enable auto-merge" in the PR. GitHub then merges the PR once all required
+# checks have passed. Only people with write access see that button, and the
+# repository setting "Allow auto-merge" must be on.
 #
-# The wait comes from the environment "full-matrix" (repository settings >
-# Environments), which must list the maintainers as required reviewers. Without
-# that rule the matrix would start by itself on every push.
+# A new push does not start the matrix again: turn auto-merge off and on.
+#
+# Keep auto_merge_enabled the only trigger, and never let the "full-matrix" job
+# be skipped: GitHub counts a skipped job as passed.
 #
 # PRs from forks work the same way: their code gets a read-only token and no
 # secrets.
@@ -20,6 +21,8 @@ on:
       - main
       - dev
       - "[0-9]+.x"
+    types:
+      - auto_merge_enabled
 
 permissions:
   contents: read
@@ -29,26 +32,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  approval:
-    name: start-full-matrix
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    environment:
-      name: full-matrix
-      deployment: false
-    steps:
-      - name: Approved
-        run: echo "A maintainer started the full matrix."
-
   tests:
     name: tests
-    needs: approval
     uses: ./.github/workflows/tests.yml
     with:
       scope: full
 
-  # The required check. It must run in every case, because GitHub counts a
-  # skipped job as passed.
+  # The required check.
   full-matrix:
     name: full-matrix
     needs: tests
