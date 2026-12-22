@@ -12,7 +12,6 @@ updates:
       prefix: ci
       include: scope
 
-  # Lockfile bumps change uv.lock, which triggers the full compatibility matrix.
   - package-ecosystem: uv
     directory: /
     schedule:
