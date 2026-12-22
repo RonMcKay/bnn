@@ -1,7 +1,6 @@
 import logging
 
 import torch
-import torch.nn.functional as F
 from torch import nn, optim
 
 from bnn.bayesian import kl_divergence
@@ -28,9 +27,58 @@ def entropy(input, dim=1, eps=1e-16):
     return entropy
 
 
-def _parameter_groups(net: nn.Module, weight_decay: float) -> list[dict]:
+def classification_uncertainty(
+    outputs: torch.Tensor, dim: int = -1
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Mean prediction of several forward passes of a classifier, with its
+    aleatoric and epistemic uncertainty.
+
+    Args:
+        outputs (torch.Tensor): The logits, with the forward passes stacked in the
+            first dimension, for example of shape (samples, batch, classes).
+        dim (int): The dimension of the classes in `outputs`. Defaults to -1, the
+            last one.
+
+    Returns:
+        tuple[torch.Tensor, torch.Tensor, torch.Tensor]: The mean class
+            probabilities, and their aleatoric and epistemic uncertainty without
+            the dimension of the classes, each normalized to [0, 1]. The
+            aleatoric uncertainty is the mean entropy of the passes, the
+            epistemic one the entropy of the mean minus it.
+
+    Raises:
+        ValueError: If `dim` is the first dimension.
+    """
+    probabilities = outputs.softmax(dim)
+    dim = dim % outputs.dim()
+    if dim == 0:
+        raise ValueError(
+            "`dim` is the dimension of the classes, but the first dimension of "
+            "`outputs` holds the forward passes."
+        )
+    aleatoric = entropy(probabilities, dim=dim).mean(0)
+    probabilities = probabilities.mean(0)
+    epistemic = entropy(probabilities, dim=dim - 1) - aleatoric
+    return probabilities, aleatoric, epistemic
+
+
+def parameter_groups(model: nn.Module, weight_decay: float) -> list[dict]:
+    """Parameter groups for a `torch.optim` optimizer, without weight decay for the
+    parameters of the posteriors.
+
+    Weight decay would pull parameters such as the `rho` of `DiagonalNormal`
+    towards zero, which widens the posteriors.
+
+    Args:
+        model (nn.Module): The model.
+        weight_decay (float): Weight decay of all other parameters.
+
+    Returns:
+        list[dict]: The groups, for example for
+            `torch.optim.AdamW(parameter_groups(model, 0.01), lr=1e-3)`.
+    """
     decay, no_decay, seen = [], [], set()
-    for module in net.modules():
+    for module in model.modules():
         no_decay_names = getattr(module, "_no_weight_decay", ())
         for name, parameter in module.named_parameters(recurse=False):
             if parameter is None or id(parameter) in seen:
@@ -51,6 +99,11 @@ def _parameter_groups(net: nn.Module, weight_decay: float) -> list[dict]:
 class BayesNetTrainer:
     """Trains a Bayesian model and predicts with its uncertainty.
 
+    It is meant for models that take one tensor and return one tensor, with the
+    classes in dimension 1 for classification. For other models, such as those of
+    Hugging Face, use your own training loop with `bnn.kl_divergence`,
+    `parameter_groups` and `classification_uncertainty`.
+
     It minimizes the likelihood cost plus the KL-Divergence, weighted per batch,
     with Adam. The posterior parameters, such as the `rho` of `DiagonalNormal`,
     get no weight decay.
@@ -65,8 +118,9 @@ class BayesNetTrainer:
             as likelihood cost.
         weight_decay (float): Weight decay of all parameters except those of the
             posteriors. Defaults to 0.
-        task (str): "classification" or "regression", which sets what `predict`
-            returns. Defaults to "classification".
+        task (str): "classification" or "regression", which only sets what
+            `predict` returns. For any other task, use `sample_outputs` instead of
+            `predict`. Defaults to "classification".
     """
 
     def __init__(
@@ -138,8 +192,32 @@ class BayesNetTrainer:
 
         return loss.item()
 
+    def sample_outputs(self, x, samples=10, return_on_cpu=True):
+        """Outputs of several forward passes in eval mode, without gradients.
+
+        This works for any task, for example with `classification_uncertainty` or
+        with your own statistics over the first dimension.
+
+        Args:
+            x (torch.Tensor): The inputs.
+            samples (int): Number of forward passes. Defaults to 10.
+            return_on_cpu (bool): Whether to move the outputs to the CPU.
+                Defaults to True.
+
+        Returns:
+            torch.Tensor: The outputs of the model, with the forward passes stacked
+                in the first dimension.
+        """
+        self.net.eval()
+        outputs = []
+        with torch.no_grad():
+            for _ in range(samples):
+                output = self.net(x)
+                outputs.append(output.cpu() if return_on_cpu else output)
+        return torch.stack(outputs)
+
     def predict(self, x, samples=10, return_on_cpu=True):
-        """Averages several forward passes in eval mode, without gradients.
+        """Averages the outputs of `sample_outputs` as set by `task`.
 
         Args:
             x (torch.Tensor): The inputs.
@@ -155,37 +233,14 @@ class BayesNetTrainer:
                 minus it. For regression, the mean prediction and its standard
                 deviation over the passes.
         """
-        with torch.no_grad():
-            self.net.eval()
-
-            outputs = []
-            for _ in range(samples):
-                out = self.net(x)
-                if return_on_cpu:
-                    outputs.append(out.data.cpu())
-                else:
-                    outputs.append(out)
-            outputs = torch.stack(outputs)
-
-            if self.task == "classification":
-                outputs = F.softmax(outputs, 2)
-                aleatoric_uncertainty = entropy(outputs, dim=2).mean(0)
-                outputs = outputs.mean(0)
-                uncertainty = entropy(outputs)
-                epistemic_uncertainty = uncertainty - aleatoric_uncertainty
-                return (
-                    outputs,
-                    aleatoric_uncertainty,
-                    epistemic_uncertainty,
-                )
-            elif self.task == "regression":
-                pred = outputs.mean(0)
-                uncertainty = outputs.std(0)
-                return pred, uncertainty
+        outputs = self.sample_outputs(x, samples, return_on_cpu)
+        if self.task == "classification":
+            return classification_uncertainty(outputs, dim=2)
+        return outputs.mean(0), outputs.std(0)
 
     def _init_optimizer(self, weight_decay, scheduling):
         self.optimizer = optim.Adam(
-            _parameter_groups(self.net, weight_decay=weight_decay), lr=self.lr
+            parameter_groups(self.net, weight_decay=weight_decay), lr=self.lr
         )
 
         if scheduling:

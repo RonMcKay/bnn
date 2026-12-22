@@ -5,7 +5,13 @@ from torch import nn
 import bnn
 from bnn.distributions.priors import DiagonalNormal as PriorNormal
 from bnn.layers import BLinear
-from bnn.utils import BayesNetTrainer, KLLoss, entropy
+from bnn.utils import (
+    BayesNetTrainer,
+    KLLoss,
+    classification_uncertainty,
+    entropy,
+    parameter_groups,
+)
 
 
 def test_batch_weighting_and_kl_loss():
@@ -54,6 +60,57 @@ def test_entropy():
     assert torch.all(values >= 0)
 
 
+def test_classification_uncertainty_splits_noise_from_disagreement():
+    sure, unsure = [100.0, 0.0], [0.0, 0.0]
+    # Two forward passes for three inputs: both sure of the same class, both
+    # unsure, and each sure of another class.
+    outputs = torch.tensor([[sure, unsure, sure], [sure, unsure, sure[::-1]]])
+
+    probabilities, aleatoric, epistemic = classification_uncertainty(outputs)
+
+    expected = torch.tensor([[1.0, 0.0], [0.5, 0.5], [0.5, 0.5]])
+    torch.testing.assert_close(probabilities, expected)
+    torch.testing.assert_close(aleatoric, torch.tensor([0.0, 1.0, 0.0]))
+    torch.testing.assert_close(epistemic, torch.tensor([0.0, 0.0, 1.0]))
+
+
+@pytest.mark.parametrize("dim", [1, 2, 3, -1, -2, -3])
+def test_classification_uncertainty_with_classes_in_any_dimension(dim):
+    outputs = torch.randn(4, 2, 5, 3)  # The classes are in the last dimension.
+    expected = classification_uncertainty(outputs)
+
+    probabilities, *uncertainties = classification_uncertainty(
+        outputs.movedim(-1, dim), dim=dim
+    )
+
+    dim_of_mean = dim - 1 if dim > 0 else dim
+    torch.testing.assert_close(probabilities.movedim(dim_of_mean, -1), expected[0])
+    for uncertainty, expected_uncertainty in zip(uncertainties, expected[1:]):
+        assert uncertainty.shape == (2, 5)
+        torch.testing.assert_close(uncertainty, expected_uncertainty)
+
+
+@pytest.mark.parametrize("dim", [0, -3])
+def test_classification_uncertainty_rejects_the_dimension_of_the_samples(dim):
+    with pytest.raises(ValueError, match="holds the forward passes"):
+        classification_uncertainty(torch.randn(4, 2, 3), dim=dim)
+
+
+def test_parameter_groups_of_a_partly_bayesian_model():
+    model = bnn.convert(
+        nn.Sequential(nn.Linear(2, 3), nn.LayerNorm(3), nn.Linear(3, 1)),
+        include=lambda name, module: name == "2",
+    )
+    decay, no_decay = parameter_groups(model, weight_decay=0.1)
+
+    rhos = {name for name, _ in model.named_parameters() if name.endswith("rho")}
+    names = {id(parameter): name for name, parameter in model.named_parameters()}
+    assert (decay["weight_decay"], no_decay["weight_decay"]) == (0.1, 0.0)
+    assert {names[id(parameter)] for parameter in no_decay["params"]} == rhos
+    assert len(rhos) == 2
+    assert {names[id(p)] for p in decay["params"]} == set(names.values()) - rhos
+
+
 def test_trainer_rejects_unknown_task():
     with pytest.raises(ValueError, match="Expected task"):
         BayesNetTrainer(BLinear(2, 2), task="unknown")
@@ -98,6 +155,23 @@ def test_regression_trainer_fit_predict_without_scheduling():
     assert isinstance(loss, float)
     assert prediction.shape == torch.Size([3, 1])
     assert uncertainty.shape == torch.Size([3, 1])
+
+
+def test_trainer_sample_outputs_returns_every_forward_pass():
+    trainer = BayesNetTrainer(BLinear(2, 3).train())
+    x = torch.randn(4, 2)
+
+    torch.manual_seed(0)
+    outputs = trainer.sample_outputs(x, samples=5)
+    torch.manual_seed(0)
+    predictions = trainer.predict(x, samples=5)
+
+    assert outputs.shape == (5, 4, 3)
+    assert not outputs.requires_grad
+    assert not trainer.net.training
+    assert not torch.equal(outputs[0], outputs[1])
+    expected = classification_uncertainty(outputs)
+    assert all(torch.equal(a, b) for a, b in zip(predictions, expected))
 
 
 class _RecordingCriterion:

@@ -105,7 +105,7 @@ for epoch in range(10):
 probabilities, aleatoric, epistemic = trainer.predict(x, samples=10)
 ```
 
-`batch_idx` starts at 0. Two example notebooks, which also run on Colab, show [the uncertainty in regression](https://ronmckay.github.io/bnn/latest/examples/regression/) and [how a converted ResNet detects unfamiliar images](https://ronmckay.github.io/bnn/latest/examples/out-of-distribution/).
+`batch_idx` starts at 0. The trainer is optional: Bayesian models also train in [your own loop, with PyTorch Lightning or with the Hugging Face `Trainer`](https://ronmckay.github.io/bnn/latest/guide/training/). Two example notebooks, which also run on Colab, show [the uncertainty in regression](https://ronmckay.github.io/bnn/latest/examples/regression/) and [how a converted ResNet detects unfamiliar images](https://ronmckay.github.io/bnn/latest/examples/out-of-distribution/).
 
 ## Converting an existing model
 
