@@ -55,6 +55,8 @@ from bnn.distributions.priors import DiagonalNormal
 model = bnn.convert(model, prior=lambda name, value: DiagonalNormal(value, 0.01))
 ```
 
+Without `prior`, the parameters get a mixture of two normal distributions around zero, `GaussianMixture(sigma1=1.0, sigma2=0.0025, pi=0.75)`. A narrower prior regularizes more. With little data, it can outweigh the data so much that the model does not learn.
+
 The posteriors in `bnn.distributions.posteriors` hold all of their parameters except the location. The default posterior is a `DiagonalNormal` with standard deviations of about 0.007:
 
 ```python

@@ -26,8 +26,14 @@ _NORMALIZATION = tuple(
 
 
 def default_prior(name: str, value: torch.Tensor) -> PriorDistribution:
-    """The scale mixture prior from 'Weight Uncertainty in Neural Networks'."""
-    return GaussianMixture(sigma1=0.1, sigma2=0.0005, pi=0.75)
+    """The scale mixture prior from 'Weight Uncertainty in Neural Networks'.
+
+    Most of its mass is in a component with standard deviation 1, which leaves the
+    weights free to fit small datasets, and the rest in a narrow one with 0.0025,
+    which pulls weights that are not needed to zero. The paper considers both
+    values.
+    """
+    return GaussianMixture(sigma1=1.0, sigma2=0.0025, pi=0.75)
 
 
 def default_posterior(name: str, value: torch.Tensor) -> VariationalDistribution:
