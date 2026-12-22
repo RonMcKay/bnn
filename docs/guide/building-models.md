@@ -15,6 +15,15 @@ model = bnn.convert(nn.Sequential(nn.Linear(4, 32), nn.ReLU(), nn.Linear(32, 3))
 
 `convert` returns a converted copy, or changes the model itself with `inplace=True`. By default, it converts all parameters except those of normalization layers. Besides PyTorch's own, these are the modules with "norm" in their class name whose parameters are all vectors or scalars, such as the `LlamaRMSNorm` of Hugging Face. `include` chooses the modules instead, for example `include=lambda name, module: name == "fc"` for a Bayesian last layer.
 
+The rule for the normalization layers of other libraries depends on their class names. If the choice must not change when such a library does, for example because you load saved state dicts, name the layers to skip yourself:
+
+```python
+model = bnn.convert(
+    model,
+    include=lambda name, module: not isinstance(module, (nn.LayerNorm, MyRMSNorm)),
+)
+```
+
 The padding row of an embedding with a `padding_idx` is not sampled: it stays as it is, usually zero, and does not count towards the KL-Divergence.
 
 ## Bayesian layers
