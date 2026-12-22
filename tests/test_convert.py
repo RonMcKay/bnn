@@ -1,3 +1,5 @@
+import copy
+
 import pytest
 import torch
 from torch import nn
@@ -181,6 +183,137 @@ def test_torch_transformer():
     assert bnn.kl_divergence(converted) > 0
     assert parametrize.is_parametrized(converted.encoder.layers[0].linear1)
     assert parametrize.is_parametrized(converted.encoder.layers[0].self_attn)
+
+
+@pytest.mark.parametrize("name", ["RNN", "LSTM", "GRU"])
+def test_recurrent_layers(name):
+    model = getattr(nn, name)(3, 4, num_layers=2, bidirectional=True)
+    x = torch.randn(5, 2, 3)
+
+    model.eval()
+    converted = bnn.mean_sampling(bnn.convert(model).eval())
+    with torch.no_grad():
+        torch.testing.assert_close(converted(x)[0], model(x)[0])
+
+    bnn.mean_sampling(converted, enable=False).train()
+    output = converted(x)[0]
+    assert not torch.equal(output, converted(x)[0])
+    (output.sum() + bnn.kl_divergence(converted)).backward()
+    assert all(b.posterior.rho.grad is not None for b in _bayesian(converted))
+
+
+@pytest.mark.parametrize("name", ["RNN", "LSTM", "GRU"])
+@pytest.mark.parametrize("use", ["forward", "to"])
+def test_recurrent_layers_can_be_copied_after_use(name, use):
+    model = bnn.convert(nn.Sequential(getattr(nn, name)(3, 4)))
+    x = torch.randn(5, 2, 3)
+    if use == "forward":
+        model(x)[0].sum().backward()
+    else:
+        model.double().float()
+
+    copied = copy.deepcopy(model)
+    bnn.mean_sampling(model)
+    bnn.mean_sampling(copied)
+    torch.testing.assert_close(copied(x)[0], model(x)[0])
+
+    # The copy uses its own weights, not those of the original.
+    with torch.no_grad():
+        for parameter in copied.parameters():
+            parameter.zero_()
+    assert torch.count_nonzero(copied(x)[0]) == 0
+    assert torch.count_nonzero(model(x)[0]) > 0
+
+    deterministic = bnn.to_deterministic(copy.deepcopy(model))
+    torch.testing.assert_close(deterministic[0](x)[0], model(x)[0])
+
+
+@pytest.mark.parametrize("layer", [nn.Embedding, nn.EmbeddingBag])
+def test_embeddings(layer):
+    model = layer(6, 4)
+
+    converted = _assert_mean_sampling_matches(model, torch.tensor([[0, 5], [2, 1]]))
+    assert len(_bayesian(converted)) == 1
+
+
+@pytest.mark.parametrize("padding_idx", [0, 2, -1])
+@pytest.mark.parametrize("prior", [default_prior, lambda *_: PriorNormal(0, 1)])
+def test_the_padding_row_of_an_embedding_stays_as_it_is(padding_idx, prior):
+    model = bnn.convert(nn.Embedding(5, 4, padding_idx=padding_idx), prior=prior)
+    row = model.padding_idx
+    optimizer = torch.optim.Adam(model.parameters(), lr=0.1)
+
+    for _ in range(3):
+        optimizer.zero_grad()
+        output = model(torch.arange(5))
+        assert torch.count_nonzero(output[row]) == 0
+        assert torch.count_nonzero(output) == 4 * 4
+        (output.sum() + bnn.kl_divergence(model)).backward()
+        optimizer.step()
+
+    rho_grad = _bayesian(model)[0].posterior.rho.grad
+    assert torch.count_nonzero(rho_grad[row]) == 0
+    assert torch.count_nonzero(rho_grad) == 4 * 4
+
+
+def test_the_padding_row_keeps_a_value_other_than_zero():
+    model = nn.Embedding(5, 4, padding_idx=1)
+    nn.init.ones_(model.weight)
+
+    assert torch.equal(bnn.convert(model)(torch.tensor(1)), torch.ones(4))
+
+
+def test_the_padding_row_with_a_posterior_whose_mean_is_not_its_location():
+    class _Shifted(DiagonalNormal):
+        def mean(self, location):
+            return location + 1
+
+    model = bnn.convert(
+        nn.Embedding(3, 2, padding_idx=0), posterior=lambda *_: _Shifted(rho=-3.0)
+    )
+    mean = bnn.mean_sampling(model).weight.detach().clone()
+
+    assert torch.count_nonzero(mean[0]) == 0
+    assert torch.equal(mean[1:], model.parametrizations.weight.original[1:] + 1)
+    assert torch.equal(bnn.to_deterministic(model).weight, mean)
+
+
+@pytest.mark.parametrize("embedding_first", [True, False])
+def test_the_padding_row_of_a_tied_embedding(embedding_first):
+    embedding, linear = nn.Embedding(5, 4, padding_idx=0), nn.Linear(4, 5, bias=False)
+    linear.weight = embedding.weight
+    layers = [embedding, linear] if embedding_first else [linear, embedding]
+    model = bnn.convert(nn.ModuleList(layers))
+
+    assert len(_bayesian(model)) == 1
+    for layer in model:
+        assert torch.count_nonzero(layer.weight[0]) == 0
+        assert torch.count_nonzero(layer.weight) == 4 * 4
+
+
+class _CustomRMSNorm(nn.Module):
+    def __init__(self, shape):
+        super().__init__()
+        self.weight = nn.Parameter(torch.ones(shape))
+
+
+class _NormalizedLinear(nn.Linear):
+    pass
+
+
+def test_custom_normalization_layers_stay_deterministic_by_default():
+    model = nn.ModuleList(
+        [_CustomRMSNorm(4), _CustomRMSNorm((1, 4, 1, 1)), _NormalizedLinear(4, 3)]
+    )
+    converted = bnn.convert(model)
+
+    assert not parametrize.is_parametrized(converted[0])
+    assert not parametrize.is_parametrized(converted[1])
+    assert parametrize.is_parametrized(converted[2], "weight")
+    assert parametrize.is_parametrized(converted[2], "bias")
+
+    everything = bnn.convert(model, include=lambda name, module: True)
+    assert parametrize.is_parametrized(everything[0], "weight")
 
 
 @pytest.mark.parametrize(
