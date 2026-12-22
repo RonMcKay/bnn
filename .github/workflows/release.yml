@@ -82,7 +82,8 @@ jobs:
         with:
           version: "0.11.32"
           python-version: "3.13"
-          enable-cache: true
+          # No cache: code from fork PRs (compat.yml) could have written to it.
+          enable-cache: false
 
       - name: Install locked lint and release tools
         run: uv sync --locked --only-group lint
@@ -282,7 +283,8 @@ jobs:
         with:
           version: "0.11.32"
           python-version: "3.13"
-          enable-cache: true
+          # No cache: code from fork PRs (compat.yml) could have written to it.
+          enable-cache: false
 
       - name: Install locked docs tools
         if: steps.check.outputs.present == 'true'
