@@ -91,7 +91,7 @@ If the model calls a layer several times per forward pass, as a recurrent networ
 
 ## Training and prediction
 
-`BayesNetTrainer` minimizes the likelihood cost plus the KL-Divergence, weighted per batch. `predict` averages several forward passes. For classification, it returns the mean class probabilities together with the aleatoric and epistemic uncertainty, both normalized to [0, 1]; for regression, the mean prediction and its standard deviation.
+`BayesNetTrainer` minimizes the likelihood cost plus the KL-Divergence, weighted per batch. `predict` averages several forward passes. For classification, it returns the mean class probabilities together with the aleatoric and epistemic uncertainty, both normalized to [0, 1]; for regression, the mean prediction and its epistemic uncertainty, as a standard deviation. With a network that also predicts the noise in the data, `regression_uncertainty` returns [both kinds for regression](https://ronmckay.github.io/bnn/latest/guide/training/#regression), too.
 
 ```python
 from bnn.utils import BayesNetTrainer

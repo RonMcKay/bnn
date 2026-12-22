@@ -10,4 +10,6 @@
 
 ::: bnn.utils.classification_uncertainty
 
+::: bnn.utils.regression_uncertainty
+
 ::: bnn.utils.entropy

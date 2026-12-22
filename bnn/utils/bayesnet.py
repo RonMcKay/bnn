@@ -62,6 +62,35 @@ def classification_uncertainty(
     return probabilities, aleatoric, epistemic
 
 
+def regression_uncertainty(
+    mean: torch.Tensor, variance: torch.Tensor | float
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Mean prediction of several forward passes of a regression model, with its
+    aleatoric and epistemic uncertainty.
+
+    Both uncertainties are variances, in squared units of the prediction. Their sum
+    is the variance of the predictive distribution, so `(aleatoric +
+    epistemic).sqrt()` is its standard deviation.
+
+    Args:
+        mean (torch.Tensor): The predicted means, with at least two forward passes
+            stacked in the first dimension, for example of shape (samples, batch,
+            1).
+        variance (torch.Tensor | float): The variance of the noise in the data: the
+            predicted variances, of the same shape as `mean`, or any shape that
+            broadcasts to it, such as a single number for constant noise.
+
+    Returns:
+        tuple[torch.Tensor, torch.Tensor, torch.Tensor]: The mean of the predicted
+            means, and its aleatoric and epistemic uncertainty. The aleatoric
+            uncertainty is the mean of the variances, the epistemic one the
+            variance of the means.
+    """
+    variance = torch.as_tensor(variance, dtype=mean.dtype, device=mean.device)
+    aleatoric = variance.expand_as(mean).mean(0)
+    return mean.mean(0), aleatoric, mean.var(0)
+
+
 def parameter_groups(model: nn.Module, weight_decay: float) -> list[dict]:
     """Parameter groups for a `torch.optim` optimizer, without weight decay for the
     parameters of the posteriors.
@@ -102,7 +131,8 @@ class BayesNetTrainer:
     It is meant for models that take one tensor and return one tensor, with the
     classes in dimension 1 for classification. For other models, such as those of
     Hugging Face, use your own training loop with `bnn.kl_divergence`,
-    `parameter_groups` and `classification_uncertainty`.
+    `parameter_groups`, `classification_uncertainty` and
+    `regression_uncertainty`.
 
     It minimizes the likelihood cost plus the KL-Divergence, weighted per batch,
     with Adam. The posterior parameters, such as the `rho` of `DiagonalNormal`,
@@ -231,7 +261,8 @@ class BayesNetTrainer:
                 normalized to [0, 1]. The aleatoric uncertainty is the mean
                 entropy of the passes, the epistemic one the entropy of the mean
                 minus it. For regression, the mean prediction and its standard
-                deviation over the passes.
+                deviation over the passes: the epistemic uncertainty, without the
+                noise in the data. See `regression_uncertainty` for both.
         """
         outputs = self.sample_outputs(x, samples, return_on_cpu)
         if self.task == "classification":
