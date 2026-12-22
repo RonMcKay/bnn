@@ -37,7 +37,14 @@ def default_posterior(name: str, value: torch.Tensor) -> VariationalDistribution
 
 
 def _not_normalization(name: str, module: nn.Module) -> bool:
-    return not isinstance(module, _NORMALIZATION)
+    if isinstance(module, _NORMALIZATION):
+        return False
+    # Custom classes such as `LlamaRMSNorm` scale and shift the features, unlike,
+    # for example, a `NormalizedLinear` with its weight matrix.
+    return "norm" not in type(module).__name__.lower() or any(
+        sum(size > 1 for size in value.shape) > 1
+        for _, value, _ in _convertible(module)
+    )
 
 
 def convert(
@@ -55,7 +62,8 @@ def convert(
     The modules keep their types, so this works for every torch layer, also for
     modules that read the weights of their submodules directly. A parameter that
     already has parametrizations, such as `weight_norm`, gets its posterior
-    around their output.
+    around their output. The padding row of an embedding stays as it is, and has no
+    KL-Divergence.
 
     A model built from Bayesian layers such as `BLinear` samples each layer once
     per call of the layer. Converting the model makes it sample them once per
@@ -66,7 +74,8 @@ def convert(
         include (callable): Called with the qualified name and each module of the
             model; only the parameters of modules for which it returns True are
             converted. By default, those of all modules except normalization
-            layers.
+            layers: those of torch, and modules with "norm" in their class name
+            whose parameters are all vectors or scalars.
         prior (callable): Called with the qualified name and the value of each
             parameter, such as "fc.weight", returns its prior. For example,
             `lambda name, value: DiagonalNormal(value, 0.01)` from

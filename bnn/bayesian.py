@@ -97,6 +97,8 @@ class Bayesian(nn.Module):
         self.prior = prior
         self.mean_sampling = False
         self.cache = True
+        # Row of an embedding that is always its location, without a KL-Divergence.
+        self._padding_idx: Optional[int] = None
         self._has_closed_form: Optional[bool] = None
         self.reset_kl_divergence()
 
@@ -111,12 +113,12 @@ class Bayesian(nn.Module):
 
     def forward(self, location: torch.Tensor) -> torch.Tensor:
         if self.mean_sampling:
-            return self.posterior.mean(location)
+            return self._mean(location)
         cached = self.cache and _state.depth > 0
         if cached and id(self) in _state.samples:
             return _state.samples[id(self)]
 
-        sample = self.posterior.rsample(location)
+        sample = self._keep_padding(self.posterior.rsample(location), location)
         if self.training and self.prior is not None and not self._closed_form(location):
             self._add_kl_estimate(location, sample)
         if cached:
@@ -146,10 +148,12 @@ class Bayesian(nn.Module):
             )
         location = self._location()
         if self._closed_form(location):
-            return distributions.kl_divergence(
-                self.posterior.distribution(location),
-                self.prior._distribution(),
-            ).sum()
+            return self._sum(
+                distributions.kl_divergence(
+                    self.posterior.distribution(location),
+                    self.prior._distribution(),
+                )
+            )
         if not self._kl_estimates:
             raise RuntimeError(
                 "Without a closed form, the KL-Divergence is estimated from the "
@@ -167,13 +171,30 @@ class Bayesian(nn.Module):
         self._kl_used = False
 
     def _add_kl_estimate(self, location: torch.Tensor, sample: torch.Tensor) -> None:
-        estimate = (
-            self.posterior.log_prob(location, sample).sum()
-            - self.prior.log_prob(sample).sum()
+        estimate = self._sum(self.posterior.log_prob(location, sample)) - self._sum(
+            self.prior.log_prob(sample)
         )
         if self._kl_used:
             self._kl_estimates, self._kl_used = [], False
         self._kl_estimates.append(estimate)
+
+    def _mean(self, location: torch.Tensor) -> torch.Tensor:
+        return self._keep_padding(self.posterior.mean(location), location)
+
+    def _keep_padding(
+        self, value: torch.Tensor, location: torch.Tensor
+    ) -> torch.Tensor:
+        row = self._padding_idx
+        if row is None or value is location:
+            return value
+        return torch.cat([value[:row], location[row : row + 1], value[row + 1 :]])
+
+    def _sum(self, values: torch.Tensor) -> torch.Tensor:
+        """Sum of values per element of the tensor, without its padding row."""
+        row = self._padding_idx
+        if row is None:
+            return values.sum()
+        return values[:row].sum() + values[row + 1 :].sum()
 
     def _closed_form(self, location: torch.Tensor) -> bool:
         if self._has_closed_form is None:
@@ -215,9 +236,23 @@ def _own_class(module: nn.Module) -> None:
         module.__class__ = type(cls.__name__, cls.__bases__, dict(cls.__dict__))
 
 
+def _deepcopy_rnn(self: nn.RNNBase, memo: dict) -> nn.RNNBase:
+    # Besides its parameters, a recurrent layer keeps a list of the weights that it
+    # read last. These can be samples, which can not be copied because they belong
+    # to a computation graph. The copy reads its own weights in its first pass.
+    memo[id(self._flat_weights)] = [None] * len(self._flat_weights)
+    return type(self)._deepcopy(self, memo)
+
+
 def _register(module: nn.Module, name: str, bayesian: Bayesian) -> None:
     _own_class(module)
     parametrize.register_parametrization(module, name, bayesian, unsafe=True)
+    if isinstance(module, (nn.Embedding, nn.EmbeddingBag)) and name == "weight":
+        if module.padding_idx is not None:
+            bayesian._padding_idx = module.padding_idx
+    cls = type(module)
+    if isinstance(module, nn.RNNBase) and cls.__deepcopy__ is not _deepcopy_rnn:
+        cls._deepcopy, cls.__deepcopy__ = cls.__deepcopy__, _deepcopy_rnn
     if not hasattr(bayesian, "_parametrization_list"):
         # Not a submodule: the parametrization list already holds this module.
         object.__setattr__(
@@ -366,7 +401,7 @@ def to_deterministic(model: ModuleType) -> ModuleType:
             bayesian = parametrizations[index]
             if index > 0:
                 location = bayesian._location()
-                if not torch.equal(bayesian.posterior.mean(location), location):
+                if not torch.equal(bayesian._mean(location), location):
                     raise ValueError(
                         f"Can not make {name} deterministic: the mean of its "
                         "posterior differs from its location, and the "
@@ -385,7 +420,7 @@ def to_deterministic(model: ModuleType) -> ModuleType:
         if index == 0:
             with torch.no_grad():
                 parametrizations.original.copy_(
-                    bayesian.posterior.mean(parametrizations.original)
+                    bayesian._mean(parametrizations.original)
                 )
         del parametrizations[index]
 
