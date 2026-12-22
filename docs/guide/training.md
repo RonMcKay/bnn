@@ -37,7 +37,7 @@ lower, upper = outputs.quantile(0.05, dim=0), outputs.quantile(0.95, dim=0)
 
 ## Your own training loop
 
-Add `bnn.kl_divergence(model)` to the loss, after the forward pass. If the likelihood cost is the mean over the samples of a batch, as by default in PyTorch, divide the KL-Divergence by the size of the training set:
+Add `bnn.kl_divergence(model)` to the loss, after the forward pass. It belongs to the whole training set, not to a single example. If the likelihood cost is the mean over the examples of a batch, as by default in PyTorch, divide the KL-Divergence by the number of training examples:
 
 ```python
 import torch
@@ -134,7 +134,7 @@ Without `loss_is_scaled_for_ga`, which older versions of `transformers` do not k
 
 For the uncertainty, stack `model(**batch).logits` of several forward passes, as above.
 
-If the loss is a mean over something else than the samples of the training set, divide the KL-Divergence by the number of those in the training set. For a model that predicts a class per token, this is the number of labeled tokens.
+If the loss is a mean over something else than the training examples, divide the KL-Divergence by the number of those in the training set. For a model that predicts a class per token, this is the number of labeled tokens.
 
 ## The KL-Divergence
 
