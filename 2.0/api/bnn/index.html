@@ -1387,7 +1387,8 @@ a <code>DiagonalNormal</code>. Every forward pass samples each parameter once, a
 The modules keep their types, so this works for every torch layer, also for
 modules that read the weights of their submodules directly. A parameter that
 already has parametrizations, such as <code>weight_norm</code>, gets its posterior
-around their output.</p>
+around their output. The padding row of an embedding stays as it is, and has no
+KL-Divergence.</p>
 <p>A model built from Bayesian layers such as <code>BLinear</code> samples each layer once
 per call of the layer. Converting the model makes it sample them once per
 forward pass of the model, also when it calls a layer several times.</p>
@@ -1432,7 +1433,8 @@ forward pass of the model, also when it calls a layer several times.</p>
                 <p>Called with the qualified name and each module of the
 model; only the parameters of modules for which it returns True are
 converted. By default, those of all modules except normalization
-layers.</p>
+layers: those of torch, and modules with "norm" in their class name
+whose parameters are all vectors or scalars.</p>
               </div>
             </td>
             <td>
