@@ -7,7 +7,7 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab?logo=python&logoColor=white)](https://pypi.org/project/bnn-pytorch/)
 [![PyTorch 2.1+](https://img.shields.io/badge/PyTorch-2.1%2B-ee4c2c?logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![Docs](https://img.shields.io/badge/docs-ronmckay.github.io%2Fbnn-a78bfa)](https://ronmckay.github.io/bnn/)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25501875.svg)](https://doi.org/10.5281/zenodo.25501875)
+[![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25501875-1682d4)](https://doi.org/10.5281/zenodo.25501875)
 
 [![CI](https://github.com/RonMcKay/bnn/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/RonMcKay/bnn/actions/workflows/ci.yml?query=branch%3Amain)
 [![Coverage](https://codecov.io/gh/RonMcKay/bnn/branch/main/graph/badge.svg)](https://codecov.io/gh/RonMcKay/bnn)
