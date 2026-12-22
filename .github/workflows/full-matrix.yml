@@ -1,0 +1,54 @@
+# Full compatibility matrix for PRs. The branch ruleset requires the
+# "full-matrix" check, so no PR can be merged without it.
+#
+# The matrix is too large to run on every push, so a maintainer starts it with
+# "Enable auto-merge" in the PR. GitHub then merges the PR once all required
+# checks have passed. Only people with write access see that button, and the
+# repository setting "Allow auto-merge" must be on.
+#
+# A new push does not start the matrix again: turn auto-merge off and on.
+#
+# Keep auto_merge_enabled the only trigger, and never let the "full-matrix" job
+# be skipped: GitHub counts a skipped job as passed.
+#
+# PRs from forks work the same way: their code gets a read-only token and no
+# secrets.
+name: Full matrix
+
+on:
+  pull_request:
+    branches:
+      - main
+      - dev
+      - "[0-9]+.x"
+    types:
+      - auto_merge_enabled
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-matrix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: tests
+    uses: ./.github/workflows/tests.yml
+    with:
+      scope: full
+
+  # The required check.
+  full-matrix:
+    name: full-matrix
+    needs: tests
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the matrix result
+        env:
+          RESULT: ${{ needs.tests.result }}
+        run: |
+          echo "Full matrix: $RESULT"
+          [ "$RESULT" = success ]
