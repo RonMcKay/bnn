@@ -18,9 +18,28 @@ for epoch in range(10):
         trainer.fit(x, y, batch_idx=batch_idx, total_batches=len(train_loader))
 ```
 
-For regression, pass `task="regression"` and a `KLLoss` with a likelihood cost such as `nn.MSELoss(reduction="sum")` as `crit`. The parameters of the posteriors get no weight decay, since it would pull their standard deviations towards much larger values.
+For regression, pass `task="regression"` and a `KLLoss` with the negative log-likelihood of the targets as `crit`. For a normal distribution, this is the squared error divided by twice the variance of the noise in the data:
 
-`predict` averages several forward passes in eval mode. For classification, it returns the mean class probabilities together with the aleatoric and epistemic uncertainty, both normalized to [0, 1]; for regression, the mean prediction and its standard deviation.
+```python
+from bnn.utils import KLLoss
+
+noise = 0.1  # standard deviation of the noise, in the units of the targets
+
+
+def gaussian_nll(output, target):
+    return ((output - target) ** 2).sum() / (2 * noise**2)
+
+
+trainer = BayesNetTrainer(
+    model, task="regression", crit=KLLoss(likelihood_cost=gaussian_nll)
+)
+```
+
+A plain `nn.MSELoss(reduction="sum")` also works, but it assumes a noise with a standard deviation of about 0.7 (a variance of 0.5), whatever the scale of the targets. If the real noise is smaller, the KL-Divergence counts too much and the model looks more uncertain than it is; if it is larger, the model looks too certain. If you do not know the noise, let the model [predict it](#regression).
+
+The parameters of the posteriors get no weight decay, since it would pull their standard deviations towards much larger values.
+
+`predict` averages several forward passes in eval mode. For classification, it returns the mean class probabilities together with the aleatoric and epistemic uncertainty, both normalized to [0, 1]; for regression, the mean prediction and its standard deviation over the passes, which is only the epistemic uncertainty.
 
 ```python
 probabilities, aleatoric, epistemic = trainer.predict(x, samples=10)
@@ -71,6 +90,50 @@ probabilities, aleatoric, epistemic = classification_uncertainty(outputs)
 ```
 
 The classes are in the last dimension by default. `dim` sets another one, for example `dim=2` for the outputs of a segmentation model, of shape (samples, batch, classes, height, width).
+
+### Regression
+
+A single output cannot express how noisy the data are. For the aleatoric uncertainty, give the last layer two outputs per target, one for the mean and one for the variance of the noise, and train with the Gaussian negative log-likelihood:
+
+```python
+def predict_normal(model, x):
+    mean, raw_variance = model(x).chunk(2, dim=-1)
+    return mean, F.softplus(raw_variance)  # A variance is positive.
+
+
+optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+
+model.train()
+for x, y in train_loader:
+    optimizer.zero_grad()
+    mean, variance = predict_normal(model, x)
+    loss = F.gaussian_nll_loss(mean, y, variance)
+    loss = loss + bnn.kl_divergence(model) / len(train_loader.dataset)
+    loss.backward()
+    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+    optimizer.step()
+```
+
+With several targets per example, divide the KL-Divergence by their number as well, since the loss is also the mean over the targets.
+
+The network needs no labels for the noise: it learns to predict a large variance where its errors stay large. The loss assumes that the targets scatter around the mean like a normal distribution. For other noise, use the negative log-likelihood of another distribution, such as `torch.distributions.StudentT`; the split below only needs its mean and variance. Learning the mean and the variance together is less stable than learning the mean alone, so standardize the targets, use a small learning rate and clip the gradients.
+
+`regression_uncertainty` splits the uncertainty of several forward passes:
+
+```python
+from bnn.utils import regression_uncertainty
+
+model.eval()
+with torch.no_grad():
+    passes = [predict_normal(model, x) for _ in range(100)]
+means, variances = (torch.stack(tensors) for tensors in zip(*passes))
+mean, aleatoric, epistemic = regression_uncertainty(means, variances)
+std = (aleatoric + epistemic).sqrt()
+```
+
+The aleatoric uncertainty is the mean of the predicted variances, the epistemic one the variance of the predicted means. Both are variances, so they add up to the total one, and `std` is the standard deviation of a new observation. Far from the training data, the predicted noise is only a guess. The [regression notebook](../examples/regression.ipynb) plots both kinds.
+
+If the noise is the same everywhere and you know it, a network with one output is enough: pass its stacked outputs and the variance of the noise, for example `regression_uncertainty(outputs, noise**2)`.
 
 ## PyTorch Lightning
 

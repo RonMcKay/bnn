@@ -11,6 +11,7 @@ from bnn.utils import (
     classification_uncertainty,
     entropy,
     parameter_groups,
+    regression_uncertainty,
 )
 
 
@@ -94,6 +95,45 @@ def test_classification_uncertainty_with_classes_in_any_dimension(dim):
 def test_classification_uncertainty_rejects_the_dimension_of_the_samples(dim):
     with pytest.raises(ValueError, match="holds the forward passes"):
         classification_uncertainty(torch.randn(4, 2, 3), dim=dim)
+
+
+def test_regression_uncertainty_splits_noise_from_disagreement():
+    # Two forward passes for three inputs: both agree without noise, both agree on
+    # noisy data, and both disagree.
+    means = torch.tensor([[1.0, 1.0, 0.0], [1.0, 1.0, 2.0]])
+    variances = torch.tensor([[0.0, 3.0, 1.0], [0.0, 5.0, 1.0]])
+
+    mean, aleatoric, epistemic = regression_uncertainty(means, variances)
+
+    torch.testing.assert_close(mean, torch.tensor([1.0, 1.0, 1.0]))
+    torch.testing.assert_close(aleatoric, torch.tensor([0.0, 4.0, 1.0]))
+    torch.testing.assert_close(epistemic, torch.tensor([0.0, 0.0, 2.0]))
+
+
+def test_regression_uncertainty_adds_up_to_the_variance_of_observations():
+    torch.manual_seed(0)
+    means = torch.randn(200_000, 1, dtype=torch.float64)
+    variances = torch.rand_like(means)
+    observations = means + variances.sqrt() * torch.randn_like(means)
+
+    mean, aleatoric, epistemic = regression_uncertainty(means, variances)
+
+    torch.testing.assert_close(mean, observations.mean(0), atol=0.01, rtol=0)
+    torch.testing.assert_close(
+        aleatoric + epistemic, observations.var(0), atol=0.02, rtol=0
+    )
+
+
+@pytest.mark.parametrize(
+    "variance", [0.25, torch.tensor(0.25), torch.full((5, 1), 0.25)]
+)
+def test_regression_uncertainty_with_constant_noise(variance):
+    means = torch.randn(4, 5, 1, dtype=torch.float64)
+
+    mean, aleatoric, epistemic = regression_uncertainty(means, variance)
+
+    torch.testing.assert_close(aleatoric, torch.full_like(mean, 0.25))
+    torch.testing.assert_close(epistemic, means.std(0) ** 2)
 
 
 def test_parameter_groups_of_a_partly_bayesian_model():
