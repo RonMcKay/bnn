@@ -131,7 +131,7 @@ mean, aleatoric, epistemic = regression_uncertainty(means, variances)
 std = (aleatoric + epistemic).sqrt()
 ```
 
-The aleatoric uncertainty is the mean of the predicted variances, the epistemic one the variance of the predicted means. Both are variances, so they add up to the total one, and `std` is the standard deviation of a new observation. Far from the training data, the predicted noise is only a guess.
+The aleatoric uncertainty is the mean of the predicted variances, the epistemic one the variance of the predicted means. Both are variances, so they add up to the total one, and `std` is the standard deviation of a new observation. Far from the training data, the predicted noise is only a guess. The [regression notebook](../examples/regression.ipynb) plots both kinds.
 
 If the noise is the same everywhere and you know it, a network with one output is enough: pass its stacked outputs and the variance of the noise, for example `regression_uncertainty(outputs, noise**2)`.
 
