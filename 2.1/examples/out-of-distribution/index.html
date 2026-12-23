@@ -1,0 +1,2126 @@
+
+
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="Bayesian neural networks for PyTorch">
+      
+      
+      
+        <link rel="canonical" href="https://ronmckay.github.io/bnn/2.1/examples/out-of-distribution/">
+      
+      
+      
+      
+        <link rel="prev" href="../regression/">
+      
+      
+        <link rel="next" href="../../api/bnn/">
+      
+      
+        
+      
+      
+      <link rel="icon" href="../../assets/logo.svg">
+      <meta name="generator" content="zensical-0.1.7">
+    
+    
+      
+        <title>Detecting unfamiliar inputs - bnn</title>
+      
+    
+    
+      
+        
+      
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.eb881c21.min.css">
+      
+        
+          
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,300i,400,400i,500,500i,700,700i%7CJetBrains+Mono:400,400i,700,700i&amp;display=fallback">
+        <style>:root{--md-text-font:"Inter";--md-code-font:"JetBrains Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/extra.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_scope.pathname.endsWith("/")||(__md_scope=new URL(__md_scope.pathname+"/",location)),__md_hash=e=>[...e].reduce((e,t)=>(e<<5)-e+t.charCodeAt(0),0),__md_get=(e,t=localStorage,_=__md_scope)=>JSON.parse(t.getItem(_.pathname+"."+e)),__md_set=(e,t,_=localStorage,a=__md_scope)=>{try{_.setItem(a.pathname+"."+e,JSON.stringify(t))}catch(e){}},document.documentElement.setAttribute("data-platform",navigator.platform)</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer" aria-hidden="true"></label>
+    <div data-md-component="skip">
+      <a href="#__skip" class="md-skip">
+        Skip to content
+      </a>
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+      <div data-md-color-scheme="default" data-md-component="outdated" hidden>
+        
+      </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="../.." title="bnn" class="md-header__button md-logo" aria-label="bnn" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="bnn">
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-menu" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg>
+      <span class="md-visually-hidden">Navigation</span>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            bnn
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Detecting unfamiliar inputs
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="custom" data-md-color-accent="custom"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-moon" viewBox="0 0 24 24"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>
+          <span class="md-visually-hidden">Search</span>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog" aria-label="Search">
+  <button type="button" class="md-search__button">
+    Search
+  </button>
+</div>
+      
+    
+    <div class="md-header__source">
+      
+        <a href="https://github.com/RonMcKay/bnn" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    RonMcKay/bnn
+  </div>
+</a>
+      
+    </div>
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../.." title="bnn" class="md-nav__button md-logo" aria-label="bnn" data-md-component="logo">
+      
+  <img src="../../assets/logo.svg" alt="bnn">
+
+    </a>
+    bnn
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/RonMcKay/bnn" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2026 Fonticons, Inc.--><path fill="currentColor" d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    RonMcKay/bnn
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../.." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Home
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_2" >
+        
+          
+          <label class="md-nav__link" for="__nav_2" id="__nav_2_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  User guide
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_2_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_2">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  User guide
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/building-models/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Building a Bayesian model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/training/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Training
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/deployment/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Mean sampling and deployment
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guide/performance/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Performance
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--active md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" checked>
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Examples
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="true">
+            <label class="md-nav__title" for="__nav_3">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  Examples
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../regression/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Uncertainty in regression
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Detecting unfamiliar inputs
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="././" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Detecting unfamiliar inputs
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#data" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Data
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#model" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Model
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#training" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Training
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#uncertainty" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Uncertainty
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    
+    
+    
+    
+      
+        
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_4" >
+        
+          
+          <label class="md-nav__link" for="__nav_4" id="__nav_4_label" tabindex="">
+            
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  API reference
+
+    
+  </span>
+  
+  
+
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        
+          <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_4_label" aria-expanded="false">
+            <label class="md-nav__title" for="__nav_4">
+              <span class="md-nav__icon md-icon"></span>
+              
+  
+  API reference
+
+            </label>
+            <ul class="md-nav__list" data-md-scrollfix>
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/bnn/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  bnn
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/distributions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  bnn.distributions
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../api/utils/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  bnn.utils
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+            </ul>
+          </nav>
+        
+      
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  
+                    
+                    
+                    
+                      
+                    
+                    
+                      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+                      <div class="md-sidebar-button__wrapper">
+                        <label class="md-sidebar-button" for="__toc"></label>
+                      </div>
+                    
+                  
+                  <div class="md-sidebar__inner">
+                    
+
+
+<nav class="md-nav md-nav--secondary" aria-label="On this page">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      On this page
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#data" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Data
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#model" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Model
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#training" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Training
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#uncertainty" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        Uncertainty
+      </span>
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                <a id="__skip" tabindex="-1"></a>
+                
+                  
+
+  
+  
+
+
+
+<script type="module">
+  document.addEventListener("DOMContentLoaded", async () => {
+    const diagrams = document.querySelectorAll(".jp-Mermaid > pre.mermaid");
+    // do not load mermaidjs if not needed
+    if (!diagrams.length) {
+      return;
+    }
+    const mermaid = (await import("https://cdnjs.cloudflare.com/ajax/libs/mermaid/11.10.0/mermaid.esm.min.mjs")).default;
+    const elkUrl = "https://cdnjs.cloudflare.com/ajax/libs/mermaid-layout-elk/0.1.9/mermaid-layout-elk.esm.min.mjs";
+    if(elkUrl) {
+      const elkLayouts = (await import(elkUrl)).default;
+      mermaid.registerLayoutLoaders(elkLayouts);
+    }
+    const parser = new DOMParser();
+
+    mermaid.initialize({
+      maxTextSize: 100000,
+      maxEdges: 100000,
+      startOnLoad: false,
+      fontFamily: window
+        .getComputedStyle(document.body)
+        .getPropertyValue("--jp-ui-font-family"),
+      theme: document.querySelector("body[data-jp-theme-light='true']")
+        ? "default"
+        : "dark",
+    });
+
+    let _nextMermaidId = 0;
+
+    function makeMermaidImage(svg) {
+      const img = document.createElement("img");
+      const doc = parser.parseFromString(svg, "image/svg+xml");
+      const svgEl = doc.querySelector("svg");
+      const { maxWidth } = svgEl?.style || {};
+      const firstTitle = doc.querySelector("title");
+      const firstDesc = doc.querySelector("desc");
+
+      img.setAttribute("src", `data:image/svg+xml,${encodeURIComponent(svg)}`);
+      if (maxWidth) {
+        img.width = parseInt(maxWidth);
+      }
+      if (firstTitle) {
+        img.setAttribute("alt", firstTitle.textContent);
+      }
+      if (firstDesc) {
+        const caption = document.createElement("figcaption");
+        caption.className = "sr-only";
+        caption.textContent = firstDesc.textContent;
+        return [img, caption];
+      }
+      return [img];
+    }
+
+    async function makeMermaidError(text) {
+      let errorMessage = "";
+      try {
+        await mermaid.parse(text);
+      } catch (err) {
+        errorMessage = `${err}`;
+      }
+
+      const result = document.createElement("details");
+      result.className = 'jp-RenderedMermaid-Details';
+      const summary = document.createElement("summary");
+      summary.className = 'jp-RenderedMermaid-Summary';
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      code.innerText = text;
+      pre.appendChild(code);
+      summary.appendChild(pre);
+      result.appendChild(summary);
+
+      const warning = document.createElement("pre");
+      warning.innerText = errorMessage;
+      result.appendChild(warning);
+      return [result];
+    }
+
+    async function renderOneMarmaid(src) {
+      const id = `jp-mermaid-${_nextMermaidId++}`;
+      const parent = src.parentNode;
+      let raw = src.textContent.trim();
+      const el = document.createElement("div");
+      el.style.visibility = "hidden";
+      document.body.appendChild(el);
+      let results = null;
+      let output = null;
+      try {
+        let { svg } = await mermaid.render(id, raw, el);
+        svg = cleanMermaidSvg(svg);
+        results = makeMermaidImage(svg);
+        output = document.createElement("figure");
+        results.map(output.appendChild, output);
+      } catch (err) {
+        parent.classList.add("jp-mod-warning");
+        results = await makeMermaidError(raw);
+        output = results[0];
+      } finally {
+        el.remove();
+      }
+      parent.classList.add("jp-RenderedMermaid");
+      parent.appendChild(output);
+    }
+
+
+    /**
+     * Post-process to ensure mermaid diagrams contain only valid SVG and XHTML.
+     */
+    function cleanMermaidSvg(svg) {
+      svg = svg.replace(RE_VOID_ELEMENT, replaceVoidElement);
+      return `${SVG_XML_HEADER}${svg}`;
+    }
+
+
+    /**
+     * A regular expression for all void elements, which may include attributes and
+     * a slash.
+     *
+     * @see https://developer.mozilla.org/en-US/docs/Glossary/Void_element
+     *
+     * Of these, only `<br>` is generated by Mermaid in place of `\n`,
+     * but _any_ "malformed" tag will break the SVG rendering entirely.
+     */
+    const RE_VOID_ELEMENT =
+      /<\s*(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)\s*([^>]*?)\s*>/gi;
+
+    /**
+     * Ensure a void element is closed with a slash, preserving any attributes.
+     */
+    function replaceVoidElement(match, tag, rest) {
+      rest = rest.trim();
+      if (!rest.endsWith('/')) {
+        rest = `${rest} /`;
+      }
+      return `<${tag} ${rest}>`;
+    }
+
+
+  /**
+   * Named HTML entities with their decimal equivalent codes.
+   *
+   * @see https://www.w3.org/TR/WD-html40-970708/sgml/entities.html
+   * */
+  const HTML_ENTITIES = `<!ENTITY Aacute "&#193;">
+<!ENTITY aacute "&#225;">
+<!ENTITY Acirc "&#194;">
+<!ENTITY acirc "&#226;">
+<!ENTITY acute "&#180;">
+<!ENTITY AElig "&#198;">
+<!ENTITY aelig "&#230;">
+<!ENTITY Agrave "&#192;">
+<!ENTITY agrave "&#224;">
+<!ENTITY alefsym "&#8501;">
+<!ENTITY Alpha "&#913;">
+<!ENTITY alpha "&#945;">
+<!ENTITY amp "&#38;">
+<!ENTITY and "&#8869;">
+<!ENTITY ang "&#8736;">
+<!ENTITY Aring "&#197;">
+<!ENTITY aring "&#229;">
+<!ENTITY asymp "&#8776;">
+<!ENTITY Atilde "&#195;">
+<!ENTITY atilde "&#227;">
+<!ENTITY Auml "&#196;">
+<!ENTITY auml "&#228;">
+<!ENTITY bdquo "&#8222;">
+<!ENTITY Beta "&#914;">
+<!ENTITY beta "&#946;">
+<!ENTITY brvbar "&#166;">
+<!ENTITY bull "&#8226;">
+<!ENTITY cap "&#8745;">
+<!ENTITY Ccedil "&#199;">
+<!ENTITY ccedil "&#231;">
+<!ENTITY cedil "&#184;">
+<!ENTITY cent "&#162;">
+<!ENTITY Chi "&#935;">
+<!ENTITY chi "&#967;">
+<!ENTITY circ "&#710;">
+<!ENTITY clubs "&#9827;">
+<!ENTITY cong "&#8773;">
+<!ENTITY copy "&#169;">
+<!ENTITY crarr "&#8629;">
+<!ENTITY cup "&#8746;">
+<!ENTITY curren "&#164;">
+<!ENTITY dagger "&#8224;">
+<!ENTITY Dagger "&#8225;">
+<!ENTITY darr "&#8595;">
+<!ENTITY dArr "&#8659;">
+<!ENTITY deg "&#176;">
+<!ENTITY Delta "&#916;">
+<!ENTITY delta "&#948;">
+<!ENTITY diams "&#9830;">
+<!ENTITY divide "&#247;">
+<!ENTITY Eacute "&#201;">
+<!ENTITY eacute "&#233;">
+<!ENTITY Ecirc "&#202;">
+<!ENTITY ecirc "&#234;">
+<!ENTITY Egrave "&#200;">
+<!ENTITY egrave "&#232;">
+<!ENTITY empty "&#8709;">
+<!ENTITY emsp "&#8195;">
+<!ENTITY ensp "&#8194;">
+<!ENTITY epsilon "&#949;">
+<!ENTITY Epsilon "&#917;">
+<!ENTITY equiv "&#8801;">
+<!ENTITY Eta "&#919;">
+<!ENTITY eta "&#951;">
+<!ENTITY ETH "&#208;">
+<!ENTITY eth "&#240;">
+<!ENTITY Euml "&#203;">
+<!ENTITY euml "&#235;">
+<!ENTITY exist "&#8707;">
+<!ENTITY fnof "&#402;">
+<!ENTITY forall "&#8704;">
+<!ENTITY frac12 "&#189;">
+<!ENTITY frac14 "&#188;">
+<!ENTITY frac34 "&#190;">
+<!ENTITY frasl "&#8260;">
+<!ENTITY Gamma "&#915;">
+<!ENTITY gamma "&#947;">
+<!ENTITY ge "&#8805;">
+<!ENTITY gt "&#62;">
+<!ENTITY harr "&#8596;">
+<!ENTITY hArr "&#8660;">
+<!ENTITY hearts "&#9829;">
+<!ENTITY hellip "&#8230;">
+<!ENTITY Iacute "&#205;">
+<!ENTITY iacute "&#237;">
+<!ENTITY Icirc "&#206;">
+<!ENTITY icirc "&#238;">
+<!ENTITY iexcl "&#161;">
+<!ENTITY Igrave "&#204;">
+<!ENTITY igrave "&#236;">
+<!ENTITY image "&#8465;">
+<!ENTITY infin "&#8734;">
+<!ENTITY int "&#8747;">
+<!ENTITY Iota "&#921;">
+<!ENTITY iota "&#953;">
+<!ENTITY iquest "&#191;">
+<!ENTITY isin "&#8712;">
+<!ENTITY Iuml "&#207;">
+<!ENTITY iuml "&#239;">
+<!ENTITY Kappa "&#922;">
+<!ENTITY kappa "&#954;">
+<!ENTITY Lambda "&#923;">
+<!ENTITY lambda "&#955;">
+<!ENTITY lang "&#9001;">
+<!ENTITY laquo "&#171;">
+<!ENTITY larr "&#8592;">
+<!ENTITY lArr "&#8656;">
+<!ENTITY lceil "&#8968;">
+<!ENTITY ldquo "&#8220;">
+<!ENTITY le "&#8804;">
+<!ENTITY lfloor "&#8970;">
+<!ENTITY lowast "&#8727;">
+<!ENTITY loz "&#9674;">
+<!ENTITY lrm "&#8206;">
+<!ENTITY lsaquo "&#8249;">
+<!ENTITY lsquo "&#8216;">
+<!ENTITY lt "&#60;">
+<!ENTITY macr "&#175;">
+<!ENTITY mdash "&#8212;">
+<!ENTITY micro "&#181;">
+<!ENTITY middot "&#183;">
+<!ENTITY minus "&#8722;">
+<!ENTITY Mu "&#924;">
+<!ENTITY mu "&#956;">
+<!ENTITY nabla "&#8711;">
+<!ENTITY nbsp "&#160;">
+<!ENTITY ndash "&#8211;">
+<!ENTITY ne "&#8800;">
+<!ENTITY ni "&#8715;">
+<!ENTITY not "&#172;">
+<!ENTITY notin "&#8713;">
+<!ENTITY nsub "&#8836;">
+<!ENTITY Ntilde "&#209;">
+<!ENTITY ntilde "&#241;">
+<!ENTITY Nu "&#925;">
+<!ENTITY nu "&#957;">
+<!ENTITY Oacute "&#211;">
+<!ENTITY oacute "&#243;">
+<!ENTITY Ocirc "&#212;">
+<!ENTITY ocirc "&#244;">
+<!ENTITY OElig "&#338;">
+<!ENTITY oelig "&#339;">
+<!ENTITY Ograve "&#210;">
+<!ENTITY ograve "&#242;">
+<!ENTITY oline "&#8254;">
+<!ENTITY Omega "&#937;">
+<!ENTITY omega "&#969;">
+<!ENTITY Omicron "&#927;">
+<!ENTITY omicron "&#959;">
+<!ENTITY oplus "&#8853;">
+<!ENTITY or "&#8870;">
+<!ENTITY ordf "&#170;">
+<!ENTITY ordm "&#186;">
+<!ENTITY Oslash "&#216;">
+<!ENTITY oslash "&#248;">
+<!ENTITY Otilde "&#213;">
+<!ENTITY otilde "&#245;">
+<!ENTITY otimes "&#8855;">
+<!ENTITY Ouml "&#214;">
+<!ENTITY ouml "&#246;">
+<!ENTITY para "&#182;">
+<!ENTITY part "&#8706;">
+<!ENTITY permil "&#8240;">
+<!ENTITY perp "&#8869;">
+<!ENTITY Phi "&#934;">
+<!ENTITY phi "&#966;">
+<!ENTITY Pi "&#928;">
+<!ENTITY pi "&#960;">
+<!ENTITY piv "&#982;">
+<!ENTITY plusmn "&#177;">
+<!ENTITY pound "&#163;">
+<!ENTITY prime "&#8242;">
+<!ENTITY Prime "&#8243;">
+<!ENTITY prod "&#8719;">
+<!ENTITY prop "&#8733;">
+<!ENTITY Psi "&#936;">
+<!ENTITY psi "&#968;">
+<!ENTITY quot "&#34;">
+<!ENTITY radic "&#8730;">
+<!ENTITY rang "&#9002;">
+<!ENTITY raquo "&#187;">
+<!ENTITY rarr "&#8594;">
+<!ENTITY rArr "&#8658;">
+<!ENTITY rceil "&#8969;">
+<!ENTITY rdquo "&#8221;">
+<!ENTITY real "&#8476;">
+<!ENTITY reg "&#174;">
+<!ENTITY rfloor "&#8971;">
+<!ENTITY Rho "&#929;">
+<!ENTITY rho "&#961;">
+<!ENTITY rlm "&#8207;">
+<!ENTITY rsaquo "&#8250;">
+<!ENTITY rsquo "&#8217;">
+<!ENTITY sbquo "&#8218;">
+<!ENTITY Scaron "&#352;">
+<!ENTITY scaron "&#353;">
+<!ENTITY sdot "&#8901;">
+<!ENTITY sect "&#167;">
+<!ENTITY shy "&#173;">
+<!ENTITY Sigma "&#931;">
+<!ENTITY sigma "&#963;">
+<!ENTITY sigmaf "&#962;">
+<!ENTITY sim "&#8764;">
+<!ENTITY spades "&#9824;">
+<!ENTITY sub "&#8834;">
+<!ENTITY sube "&#8838;">
+<!ENTITY sum "&#8721;">
+<!ENTITY sup "&#8835;">
+<!ENTITY sup1 "&#185;">
+<!ENTITY sup2 "&#178;">
+<!ENTITY sup3 "&#179;">
+<!ENTITY supe "&#8839;">
+<!ENTITY szlig "&#223;">
+<!ENTITY Tau "&#932;">
+<!ENTITY tau "&#964;">
+<!ENTITY there4 "&#8756;">
+<!ENTITY Theta "&#920;">
+<!ENTITY theta "&#952;">
+<!ENTITY thetasym "&#977;">
+<!ENTITY thinsp "&#8201;">
+<!ENTITY THORN "&#222;">
+<!ENTITY thorn "&#254;">
+<!ENTITY tilde "&#732;">
+<!ENTITY times "&#215;">
+<!ENTITY trade "&#8482;">
+<!ENTITY Uacute "&#218;">
+<!ENTITY uacute "&#250;">
+<!ENTITY uarr "&#8593;">
+<!ENTITY uArr "&#8657;">
+<!ENTITY Ucirc "&#219;">
+<!ENTITY ucirc "&#251;">
+<!ENTITY Ugrave "&#217;">
+<!ENTITY ugrave "&#249;">
+<!ENTITY uml "&#168;">
+<!ENTITY upsih "&#978;">
+<!ENTITY Upsilon "&#933;">
+<!ENTITY upsilon "&#965;">
+<!ENTITY Uuml "&#220;">
+<!ENTITY uuml "&#252;">
+<!ENTITY weierp "&#8472;">
+<!ENTITY Xi "&#926;">
+<!ENTITY xi "&#958;">
+<!ENTITY Yacute "&#221;">
+<!ENTITY yacute "&#253;">
+<!ENTITY yen "&#165;">
+<!ENTITY Yuml "&#376;">
+<!ENTITY yuml "&#255;">
+<!ENTITY Zeta "&#918;">
+<!ENTITY zeta "&#950;">
+<!ENTITY zwj "&#8205;">
+<!ENTITY zwnj "&#8204;">`.replace(/\n/g, ' ');
+
+  /**
+   * A reasonably strict xml declaration.
+   */
+  const XML_DECL = '<?xml version="1.0" standalone="no"?>';
+
+  /**
+   * The beginning of the XML doctype declaration.
+   */
+  const DOCTYPE_START = `<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [`;
+
+  /**
+   * The end of the XML docype declaration.
+   */
+  const DOCTYPE_END = ']>';
+
+  /**
+   * A full header for an SVG XML document.
+   */
+  const SVG_XML_HEADER = `${XML_DECL}
+    ${DOCTYPE_START}${HTML_ENTITIES}${DOCTYPE_END}`;
+
+    void Promise.all([...diagrams].map(renderOneMarmaid));
+  });
+</script>
+<style>
+  .jp-Mermaid:not(.jp-RenderedMermaid) {
+    display: none;
+  }
+
+  .jp-RenderedMermaid {
+    overflow: auto;
+    display: flex;
+  }
+
+  .jp-RenderedMermaid.jp-mod-warning {
+    width: auto;
+    padding: 0.5em;
+    margin-top: 0.5em;
+    border: var(--jp-border-width) solid var(--jp-warn-color2);
+    border-radius: var(--jp-border-radius);
+    color: var(--jp-ui-font-color1);
+    font-size: var(--jp-ui-font-size1);
+    white-space: pre-wrap;
+    word-wrap: break-word;
+  }
+
+  .jp-RenderedMermaid figure {
+    margin: 0;
+    overflow: auto;
+    max-width: 100%;
+  }
+
+  .jp-RenderedMermaid img {
+    max-width: 100%;
+  }
+
+  .jp-RenderedMermaid-Details > pre {
+    margin-top: 1em;
+  }
+
+  .jp-RenderedMermaid-Summary {
+    color: var(--jp-warn-color2);
+  }
+
+  .jp-RenderedMermaid:not(.jp-mod-warning) pre {
+    display: none;
+  }
+
+  .jp-RenderedMermaid-Summary > pre {
+    display: inline-block;
+    white-space: normal;
+  }
+</style>
+<!-- End of mermaid configuration -->
+<div class="jupyter-wrapper" data-jp-theme-light="true" data-jupyter-dark-scheme="slate" data-jupyter-theme="">
+<div class="jp-Notebook" data-jp-theme-light="true" data-jp-theme-name="JupyterLab Light">
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=7ea03e96">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h1 id="detecting-unfamiliar-inputs">Detecting unfamiliar inputs<a class="anchor-link headerlink" href="#detecting-unfamiliar-inputs">¶</a></h1>
+<p><a href="https://colab.research.google.com/github/RonMcKay/bnn/blob/main/docs/examples/out-of-distribution.ipynb"><img alt="Open in Colab" src="https://colab.research.google.com/assets/colab-badge.svg"/></a></p>
+<p>A classifier assigns every input to one of the classes it knows, also an input that is unlike everything it was trained on. A Bayesian neural network also tells how much its forward passes disagree about the class: its epistemic uncertainty, which should be high for unfamiliar inputs. This notebook converts a pretrained ResNet-18 with <code>bnn.convert</code>, fine-tunes it on CIFAR-10 and compares its uncertainty on CIFAR-10 with that on house numbers from SVHN, which it has never seen.</p>
+<p>On a GPU, for example on Colab, the notebook runs in about ten minutes.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=8cc5e192">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt"><span class="md-visually-hidden">In </span>[1]</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="CodeMirror cm-s-jupyter">
+<div class="highlight highlight-ipynb hl-python copy"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+
+<span class="k">try</span><span class="p">:</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">bnn</span>
+<span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>  <span class="c1"># on Colab</span>
+    <span class="o">%</span><span class="n">pip</span> <span class="n">install</span> <span class="o">--</span><span class="n">quiet</span> <span class="n">bnn</span><span class="o">-</span><span class="n">pytorch</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">bnn</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">torch</span><span class="w"> </span><span class="kn">import</span> <span class="n">nn</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">torch.utils.data</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataLoader</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">torchvision</span><span class="w"> </span><span class="kn">import</span> <span class="n">datasets</span><span class="p">,</span> <span class="n">transforms</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">torchvision.models</span><span class="w"> </span><span class="kn">import</span> <span class="n">resnet18</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">bnn.distributions.posteriors</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiagonalNormal</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">bnn.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">BayesNetTrainer</span>
+
+<span class="n">torch</span><span class="o">.</span><span class="n">manual_seed</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
+<span class="k">if</span> <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">is_available</span><span class="p">():</span>
+    <span class="n">device</span> <span class="o">=</span> <span class="s2">"cuda"</span>
+<span class="k">elif</span> <span class="n">torch</span><span class="o">.</span><span class="n">backends</span><span class="o">.</span><span class="n">mps</span><span class="o">.</span><span class="n">is_available</span><span class="p">():</span>  <span class="c1"># Apple silicon</span>
+    <span class="n">device</span> <span class="o">=</span> <span class="s2">"mps"</span>
+<span class="k">else</span><span class="p">:</span>
+    <span class="n">device</span> <span class="o">=</span> <span class="s2">"cpu"</span>
+<span class="c1"># CI runs a short version of this notebook, on random images and without</span>
+<span class="c1"># pretrained weights.</span>
+<span class="n">SMOKE_TEST</span> <span class="o">=</span> <span class="s2">"BNN_SMOKE_TEST"</span> <span class="ow">in</span> <span class="n">os</span><span class="o">.</span><span class="n">environ</span>
+</code></pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=8bcabe8c">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h2 id="data">Data<a class="anchor-link headerlink" href="#data">¶</a></h2>
+<p>CIFAR-10 for training and testing, and the test set of SVHN as images that the model has never seen. Both are normalized like the ImageNet images that ResNet-18 was pretrained on.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell jp-mod-noOutputs" id="cell-id=0bc36b26">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt"><span class="md-visually-hidden">In </span>[2]</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="CodeMirror cm-s-jupyter">
+<div class="highlight highlight-ipynb hl-python copy"><pre><span></span><code><span class="n">normalize</span> <span class="o">=</span> <span class="n">transforms</span><span class="o">.</span><span class="n">Normalize</span><span class="p">((</span><span class="mf">0.485</span><span class="p">,</span> <span class="mf">0.456</span><span class="p">,</span> <span class="mf">0.406</span><span class="p">),</span> <span class="p">(</span><span class="mf">0.229</span><span class="p">,</span> <span class="mf">0.224</span><span class="p">,</span> <span class="mf">0.225</span><span class="p">))</span>
+<span class="n">train_transform</span> <span class="o">=</span> <span class="n">transforms</span><span class="o">.</span><span class="n">Compose</span><span class="p">(</span>
+    <span class="p">[</span>
+        <span class="n">transforms</span><span class="o">.</span><span class="n">RandomCrop</span><span class="p">(</span><span class="mi">32</span><span class="p">,</span> <span class="n">padding</span><span class="o">=</span><span class="mi">4</span><span class="p">),</span>
+        <span class="n">transforms</span><span class="o">.</span><span class="n">RandomHorizontalFlip</span><span class="p">(),</span>
+        <span class="n">transforms</span><span class="o">.</span><span class="n">ToTensor</span><span class="p">(),</span>
+        <span class="n">normalize</span><span class="p">,</span>
+    <span class="p">]</span>
+<span class="p">)</span>
+<span class="n">test_transform</span> <span class="o">=</span> <span class="n">transforms</span><span class="o">.</span><span class="n">Compose</span><span class="p">([</span><span class="n">transforms</span><span class="o">.</span><span class="n">ToTensor</span><span class="p">(),</span> <span class="n">normalize</span><span class="p">])</span>
+
+<span class="k">if</span> <span class="n">SMOKE_TEST</span><span class="p">:</span>
+    <span class="n">train_set</span> <span class="o">=</span> <span class="n">datasets</span><span class="o">.</span><span class="n">FakeData</span><span class="p">(</span><span class="mi">64</span><span class="p">,</span> <span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">32</span><span class="p">,</span> <span class="mi">32</span><span class="p">),</span> <span class="mi">10</span><span class="p">,</span> <span class="n">transform</span><span class="o">=</span><span class="n">train_transform</span><span class="p">)</span>
+    <span class="n">test_set</span> <span class="o">=</span> <span class="n">datasets</span><span class="o">.</span><span class="n">FakeData</span><span class="p">(</span><span class="mi">32</span><span class="p">,</span> <span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">32</span><span class="p">,</span> <span class="mi">32</span><span class="p">),</span> <span class="mi">10</span><span class="p">,</span> <span class="n">transform</span><span class="o">=</span><span class="n">test_transform</span><span class="p">)</span>
+    <span class="n">svhn_set</span> <span class="o">=</span> <span class="n">datasets</span><span class="o">.</span><span class="n">FakeData</span><span class="p">(</span><span class="mi">32</span><span class="p">,</span> <span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">32</span><span class="p">,</span> <span class="mi">32</span><span class="p">),</span> <span class="mi">10</span><span class="p">,</span> <span class="n">transform</span><span class="o">=</span><span class="n">test_transform</span><span class="p">)</span>
+<span class="k">else</span><span class="p">:</span>
+    <span class="n">train_set</span> <span class="o">=</span> <span class="n">datasets</span><span class="o">.</span><span class="n">CIFAR10</span><span class="p">(</span>
+        <span class="s2">"data"</span><span class="p">,</span> <span class="n">train</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">download</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">transform</span><span class="o">=</span><span class="n">train_transform</span>
+    <span class="p">)</span>
+    <span class="n">test_set</span> <span class="o">=</span> <span class="n">datasets</span><span class="o">.</span><span class="n">CIFAR10</span><span class="p">(</span>
+        <span class="s2">"data"</span><span class="p">,</span> <span class="n">train</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">download</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">transform</span><span class="o">=</span><span class="n">test_transform</span>
+    <span class="p">)</span>
+    <span class="n">svhn_set</span> <span class="o">=</span> <span class="n">datasets</span><span class="o">.</span><span class="n">SVHN</span><span class="p">(</span>
+        <span class="s2">"data"</span><span class="p">,</span> <span class="n">split</span><span class="o">=</span><span class="s2">"test"</span><span class="p">,</span> <span class="n">download</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">transform</span><span class="o">=</span><span class="n">test_transform</span>
+    <span class="p">)</span>
+
+<span class="n">batch_size</span> <span class="o">=</span> <span class="mi">32</span> <span class="k">if</span> <span class="n">SMOKE_TEST</span> <span class="k">else</span> <span class="mi">128</span>
+<span class="n">train_loader</span> <span class="o">=</span> <span class="n">DataLoader</span><span class="p">(</span>
+    <span class="n">train_set</span><span class="p">,</span> <span class="n">batch_size</span><span class="o">=</span><span class="n">batch_size</span><span class="p">,</span> <span class="n">shuffle</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">num_workers</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">drop_last</span><span class="o">=</span><span class="kc">True</span>
+<span class="p">)</span>
+</code></pre></div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=d95c38ba">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h2 id="model">Model<a class="anchor-link headerlink" href="#model">¶</a></h2>
+<p>A ResNet-18 pretrained on ImageNet, with a new last layer for the 10 classes of CIFAR-10. <code>bnn.convert</code> makes the last layer Bayesian: its weights get posteriors and priors, and every forward pass samples them. The other layers stay as they are and are fine-tuned as usual.</p>
+<p>The posteriors start with standard deviations of about 0.05 instead of the default 0.007, since the new layer has not been trained yet.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=a8b54abf">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt"><span class="md-visually-hidden">In </span>[3]</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="CodeMirror cm-s-jupyter">
+<div class="highlight highlight-ipynb hl-python copy"><pre><span></span><code><span class="n">model</span> <span class="o">=</span> <span class="n">resnet18</span><span class="p">(</span><span class="n">weights</span><span class="o">=</span><span class="kc">None</span> <span class="k">if</span> <span class="n">SMOKE_TEST</span> <span class="k">else</span> <span class="s2">"IMAGENET1K_V1"</span><span class="p">)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">fc</span> <span class="o">=</span> <span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">fc</span><span class="o">.</span><span class="n">in_features</span><span class="p">,</span> <span class="mi">10</span><span class="p">)</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">bnn</span><span class="o">.</span><span class="n">convert</span><span class="p">(</span>
+    <span class="n">model</span><span class="p">,</span>
+    <span class="n">include</span><span class="o">=</span><span class="k">lambda</span> <span class="n">name</span><span class="p">,</span> <span class="n">module</span><span class="p">:</span> <span class="n">name</span> <span class="o">==</span> <span class="s2">"fc"</span><span class="p">,</span>
+    <span class="n">posterior</span><span class="o">=</span><span class="k">lambda</span> <span class="n">name</span><span class="p">,</span> <span class="n">value</span><span class="p">:</span> <span class="n">DiagonalNormal</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">full_like</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="o">-</span><span class="mf">3.0</span><span class="p">)),</span>
+<span class="p">)</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">fc</span>
+</code></pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child jp-OutputArea-executeResult">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"><span class="md-visually-hidden">Out </span>[3]</div>
+<div class="jp-RenderedText jp-OutputArea-output jp-OutputArea-executeResult" data-mime-type="text/plain" tabindex="0">
+<pre>ParametrizedLinear(
+  in_features=512, out_features=10, bias=True
+  (parametrizations): ModuleDict(
+    (weight): ParametrizationList(
+      (0): Bayesian(
+        (posterior): DiagonalNormal(rho=tensor(shape=(10, 512)))
+        (prior): GaussianMixture(
+          (normal1): DiagonalNormal(mean=0.0, std=1.0)
+          (normal2): DiagonalNormal(mean=0.0, std=0.0025)
+        )
+      )
+    )
+    (bias): ParametrizationList(
+      (0): Bayesian(
+        (posterior): DiagonalNormal(rho=tensor(shape=(10,)))
+        (prior): GaussianMixture(
+          (normal1): DiagonalNormal(mean=0.0, std=1.0)
+          (normal2): DiagonalNormal(mean=0.0, std=0.0025)
+        )
+      )
+    )
+  )
+)</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=b9167ec1">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h2 id="training">Training<a class="anchor-link headerlink" href="#training">¶</a></h2>
+<p><code>BayesNetTrainer</code> minimizes the cross-entropy plus the KL-Divergence of the posteriors from the priors, weighted per batch.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=7db2a23d">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt"><span class="md-visually-hidden">In </span>[4]</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="CodeMirror cm-s-jupyter">
+<div class="highlight highlight-ipynb hl-python copy"><pre><span></span><code><span class="n">trainer</span> <span class="o">=</span> <span class="n">BayesNetTrainer</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">learning_rate</span><span class="o">=</span><span class="mf">1e-4</span><span class="p">,</span> <span class="n">task</span><span class="o">=</span><span class="s2">"classification"</span><span class="p">)</span>
+
+<span class="n">epochs</span> <span class="o">=</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">SMOKE_TEST</span> <span class="k">else</span> <span class="mi">20</span>
+<span class="k">for</span> <span class="n">epoch</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">epochs</span><span class="p">):</span>
+    <span class="n">total</span> <span class="o">=</span> <span class="mf">0.0</span>
+    <span class="k">for</span> <span class="n">batch_idx</span><span class="p">,</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">train_loader</span><span class="p">):</span>
+        <span class="n">total</span> <span class="o">+=</span> <span class="n">trainer</span><span class="o">.</span><span class="n">fit</span><span class="p">(</span>
+            <span class="n">x</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">),</span>
+            <span class="n">y</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">),</span>
+            <span class="n">batch_idx</span><span class="o">=</span><span class="n">batch_idx</span><span class="p">,</span>
+            <span class="n">total_batches</span><span class="o">=</span><span class="nb">len</span><span class="p">(</span><span class="n">train_loader</span><span class="p">),</span>
+        <span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"epoch </span><span class="si">{</span><span class="n">epoch</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="mi">1</span><span class="si">}</span><span class="s2">: loss </span><span class="si">{</span><span class="n">total</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="nb">len</span><span class="p">(</span><span class="n">train_loader</span><span class="p">)</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</code></pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 1: loss 267.2
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 2: loss 166.0
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 3: loss 140.5
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 4: loss 127.0
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 5: loss 118.7
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 6: loss 111.0
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 7: loss 105.5
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 8: loss 100.3
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 9: loss 96.5
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 10: loss 92.9
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 11: loss 90.6
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 12: loss 87.1
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 13: loss 84.6
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 14: loss 82.5
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 15: loss 79.6
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 16: loss 77.1
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 17: loss 75.9
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 18: loss 73.5
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 19: loss 72.4
+</pre>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>epoch 20: loss 70.2
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=0b98fdef">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<h2 id="uncertainty">Uncertainty<a class="anchor-link headerlink" href="#uncertainty">¶</a></h2>
+<p><code>predict</code> averages 10 forward passes and returns the mean class probabilities with two kinds of uncertainty, both normalized to [0, 1]:</p>
+<ul>
+<li>The aleatoric uncertainty is the mean entropy of the passes: how unsure each pass is about the class, for example because the image could show a cat or a dog.</li>
+<li>The epistemic uncertainty is how much the passes disagree: the entropy of the mean prediction minus the aleatoric uncertainty.</li>
+</ul>
+<p>Their sum is the total uncertainty, the entropy of the mean prediction.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=4e0149b5">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt"><span class="md-visually-hidden">In </span>[5]</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="CodeMirror cm-s-jupyter">
+<div class="highlight highlight-ipynb hl-python copy"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">predict</span><span class="p">(</span><span class="n">dataset</span><span class="p">):</span>
+    <span class="n">probabilities</span><span class="p">,</span> <span class="n">labels</span><span class="p">,</span> <span class="n">aleatoric</span><span class="p">,</span> <span class="n">epistemic</span> <span class="o">=</span> <span class="p">[],</span> <span class="p">[],</span> <span class="p">[],</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="n">DataLoader</span><span class="p">(</span><span class="n">dataset</span><span class="p">,</span> <span class="n">batch_size</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">num_workers</span><span class="o">=</span><span class="mi">2</span><span class="p">):</span>
+        <span class="n">p</span><span class="p">,</span> <span class="n">a</span><span class="p">,</span> <span class="n">e</span> <span class="o">=</span> <span class="n">trainer</span><span class="o">.</span><span class="n">predict</span><span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="p">),</span> <span class="n">samples</span><span class="o">=</span><span class="mi">10</span><span class="p">)</span>
+        <span class="n">probabilities</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">p</span><span class="p">)</span>
+        <span class="n">labels</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">y</span><span class="p">)</span>
+        <span class="n">aleatoric</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">a</span><span class="p">)</span>
+        <span class="n">epistemic</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">e</span><span class="p">)</span>
+    <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">,</span> <span class="p">(</span><span class="n">probabilities</span><span class="p">,</span> <span class="n">labels</span><span class="p">,</span> <span class="n">aleatoric</span><span class="p">,</span> <span class="n">epistemic</span><span class="p">)))</span>
+
+
+<span class="n">probabilities</span><span class="p">,</span> <span class="n">labels</span><span class="p">,</span> <span class="n">aleatoric_cifar</span><span class="p">,</span> <span class="n">epistemic_cifar</span> <span class="o">=</span> <span class="n">predict</span><span class="p">(</span><span class="n">test_set</span><span class="p">)</span>
+<span class="n">_</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">aleatoric_svhn</span><span class="p">,</span> <span class="n">epistemic_svhn</span> <span class="o">=</span> <span class="n">predict</span><span class="p">(</span><span class="n">svhn_set</span><span class="p">)</span>
+<span class="n">accuracy</span> <span class="o">=</span> <span class="p">(</span><span class="n">probabilities</span><span class="o">.</span><span class="n">argmax</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span> <span class="o">==</span> <span class="n">labels</span><span class="p">)</span><span class="o">.</span><span class="n">float</span><span class="p">()</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"CIFAR-10 test accuracy: </span><span class="si">{</span><span class="n">accuracy</span><span class="si">:</span><span class="s2">.1%</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</code></pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>CIFAR-10 test accuracy: 85.2%
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=68a8b42d">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt"><span class="md-visually-hidden">In </span>[6]</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="CodeMirror cm-s-jupyter">
+<div class="highlight highlight-ipynb hl-python copy"><pre><span></span><code><span class="n">both</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">epistemic_cifar</span><span class="p">,</span> <span class="n">epistemic_svhn</span><span class="p">])</span>
+<span class="n">bins</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">linspace</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">both</span><span class="o">.</span><span class="n">quantile</span><span class="p">(</span><span class="mf">0.999</span><span class="p">),</span> <span class="mi">50</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">figure</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">8</span><span class="p">,</span> <span class="mi">4</span><span class="p">))</span>
+<span class="k">for</span> <span class="n">values</span><span class="p">,</span> <span class="n">color</span><span class="p">,</span> <span class="n">label</span> <span class="ow">in</span> <span class="p">[</span>
+    <span class="p">(</span><span class="n">epistemic_cifar</span><span class="p">,</span> <span class="s2">"#7c3aed"</span><span class="p">,</span> <span class="s2">"CIFAR-10 (test)"</span><span class="p">),</span>
+    <span class="p">(</span><span class="n">epistemic_svhn</span><span class="p">,</span> <span class="s2">"#14b8a6"</span><span class="p">,</span> <span class="s2">"SVHN (never seen)"</span><span class="p">),</span>
+<span class="p">]:</span>
+    <span class="n">plt</span><span class="o">.</span><span class="n">hist</span><span class="p">(</span><span class="n">values</span><span class="p">,</span> <span class="n">bins</span><span class="p">,</span> <span class="n">density</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">alpha</span><span class="o">=</span><span class="mf">0.6</span><span class="p">,</span> <span class="n">color</span><span class="o">=</span><span class="n">color</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="n">label</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">xlabel</span><span class="p">(</span><span class="s2">"epistemic uncertainty"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">ylabel</span><span class="p">(</span><span class="s2">"density"</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">legend</span><span class="p">()</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"mean epistemic uncertainty on CIFAR-10: </span><span class="si">{</span><span class="n">epistemic_cifar</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"mean epistemic uncertainty on SVHN:     </span><span class="si">{</span><span class="n">epistemic_svhn</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span><span class="si">:</span><span class="s2">.4f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</code></pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedImage jp-OutputArea-output" tabindex="0">
+<img alt="No description has been provided for this image" class="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAArgAAAFzCAYAAADVB3rFAAAAOnRFWHRTb2Z0d2FyZQBNYXRwbG90bGliIHZlcnNpb24zLjExLjIsIGh0dHBzOi8vbWF0cGxvdGxpYi5vcmcvgI3uAAAAAAlwSFlzAAAPYQAAD2EBqD+naQAAQE1JREFUeJzt3Qd4FGX39/GT0Am9t9DrQ+8I0qVIEUEEEVCaSgcRUBSQKqCCBXxQqSpNRAFFRboI0hRQUBGQ3ovU0MO817n/7+6zG1I2ySa7O/l+rmuvZHdnZmcmm80v95w5E2RZliUAAACATQT7egUAAAAAbyLgAgAAwFYIuAAAALAVAi4AAABshYALAAAAWyHgAgAAwFYIuAAAALCV5L5eAX9x//59OXXqlKRPn16CgoJ8vToAAACIQC/fcO3aNcmTJ48EB0c9TkvA/f803IaGhka5owAAAOAfjh8/Lvny5YvyeQLu/6cjt44dliFDhsT56QAAAMBjV69eNQOSjtwWFQLu/+coS9BwS8AFAADwXzGVk3KSGQAAAGyFgAsAAABbIeACAADAVqjBBQAgwNtc3rlzx9erAXhFihQpJFmyZPFeDgEXAIAApcH28OHDJuQCdpEpUybJlStXvK5LQMAFACBAG96fPn3ajHZp26Tomt4DgfKevnHjhpw7d87cz507d5yXRcAFACAA3bt3z4QBvaJT2rRpfb06gFekSZPGfNWQmyNHjjiXKwT7+tDKxx9/LE888YQ0adJEBg0aZA61RLRx40Zp37691KtXT/r162f+Y43LNAAA2EV4eLj5mjJlSl+vCuBVjn/Y7t69G+dl+DTgdu3aVf7880/p0qWLDBw40ITbqlWrmquJOaxfv14aNmwoxYoVkyFDhsiBAwekVq1a5jrEsZkGAAA7ik+dImDX93SQpQUPPqKHVlwPq+iIbkhIiMyYMcOEXqVBVWuLFi1a5JxHazJGjhwpL730ksfTeHLpt4wZM8qVK1e4khkAwO/dunXLDAwVKlRIUqdO7evVARLlve1pXvPpCG7EmqEtW7aYQy5ly5Z1BtWtW7dKy5Yt3eZ55JFHZM2aNR5PAwAA4I90nLFmzZry+eefJ+rrLliwwAwQ2pXPTzLTcKrlCZrIz5w5I8uWLZPKlSub57RUQVufaAG9K72/du1aj6eJzO3bt83NQV8fAIBAt/zNsER9vVZDQ2I9z/Xr1+XNN9+UJUuWmJE6HZErU6aM9O/fXx577DEzzfDhw82R2YMHDzrvjx8//oFlLVy4UJ566inz/aeffirPPvusPP/88/LRRx89MG2VKlXk119/Nd+nSpVKChQoIN26dZOhQ4dGe1hcc8YPP/wg06dPl2+//VY6d+4sc+fOfWA6XbZug37Nli2b9OzZU1577bVol63bqPujXbt25v67774rM2fOlL1794q3vBvJMjt06CDjxo0zwVrPYbIbnwfcUqVKmR1/4cIFs/P1BLEKFSpI/vz5ncXF+iaMeIad4zlPponMhAkTZPTo0RIoH0Jx+QABAMDf6KHl2rVrS/LkyWXatGlSo0YNCQsLkz/++EPee+89KV++vAmekSlSpIgz8EZGc0T16tVN6J0yZYope4yoT58+5nX1MPiKFStMOE6fPr307t07yuX+9ttv8v7778sLL7wQ5fk958+fl0aNGsnTTz8ty5cvN/O0adPG5JHoyiUnT55sAnli11IHBQWZcP/OO+/YMuD6vGme/temb+4WLVrIl19+ac4G1Te4ypIli/n677//us1z8eJFyZo1q8fTRGbYsGHml8xxcz2xDQAAJIwRI0bI0aNHZdWqVdKgQQNTVpg9e3bTBWnp0qVRhtuY6Anmmzdvlvnz55sLBXzxxRfRTq+1nW3btpX69eubUdnoVKxYUb7//nt5/PHHo2xbNWvWLPNVB+109FZPftfQrEE7qtOddJ11tNdRZjlv3jx58cUXTdjXAKo3DeNK95eGdw3MOgionae0TNPhn3/+kWbNmpltz507t/To0cNko+iWqa+7bdu2SDtYBTqfB1xX+qbRN7mO5jrKDPRKFjt27HCbTn8Y+mbzdJrI6IivFie73gAAQMLRoKejq88884wJgd6ko7d6/o2O8urIpN73dJ1cSxbj6ueff5aHH37YjEw7aMg9deqUHDlyJNJ5Nm3aZPaDI9R36tTJjKiWLl3arJfe+vbta1qhPvnkk6ZTlI4Uawmm5hwth3B47rnnJHPmzCY0792716yLDhxGtUxVokQJM9Coy7cbnwXcmzdvmmF51zKCr7/+2gTVRx991PmY40168uRJc19/WNpaTB+PzTQAAMC3Ll26ZAaxihcvHqf5dZTSMQqpNx3gclz0Qutv9VC/0tFLPcdn3759US5LSxS0BnjDhg3OGt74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AgAAAAkdcEuUKCGzZ8+WY8eOyeeffy6NGzc2j+/fv988BwAAAARUwB0/frwMHTpUChQoIJUqVZLatWubxz/44APp3bu3t9cRAAAASNiTzJo1aybnzp0zt0KFCklQUJB5vFu3blK1atW4LBIAAADwXcBV6dKlMzdXNWrU8MY6AQAAAIkbcO/duyeffPKJbN68Wf79998HnudCEAAAAAiogDtgwACZP3++NG/eXPLly+f9tQIAAAASM+AuXrxY1qxZI1WqVInr6wIAAAD+00UhODhYSpYsGe8Xv3Tpkrz77rumtZieqLZhw4YHpunZs6d5zvVWpkyZB6Z75513TFeH1KlTmxPdNm3aFO/1AwAAQBIJuHpp3q+++ireL66h9PDhwzJt2rRop3viiSfEsiznbe/evW7Pz5o1S1577TXTpuzkyZPSoEEDadq0qenTCwAAgKQlTiUKOkqqLcGWL18uRYsWdbYJc5g4caJHyxkzZoz5euLECYmPt956S3r06CEtWrRwvr7WCE+fPl0mTJgQr2UDAAAgCQTcI0eOSL169eTKlSvy66+/SkJbuXKlpE2bVjJmzGguKvHmm29KwYIFzXPaxeHvv/+WN954wzm9Bm5dv59//jnB1w0AAAA2CLh6glli0RHihQsXSt26dU35wcCBA03I1TIFDbxnzpwx02XPnt1tvhw5csiOHTuiXO7t27fNzeHq1asJuBUAAADw6xrcxDR48GBp2bKlZMiQQUqVKiWff/65XLhwwXyNjtbqRiydcKWlCxqQHbfQ0NAEWHsAAAAETMBdtGiROdmsSJEizsfGjRtnLt+bkDJlymR67x44cMDcz5Url/l6/vx5t+n0fs6cOaNczrBhw0yJheN2/PjxBF1vAAAA+HHAnTFjhvTv39+UChw6dMj5eJYsWdxqYRPC5cuXzUlpefLkcb6mthlbv3692+itthyrWbNmlMtJlSqVGRV2vQEAACCJBtwpU6bIkiVLZOTIkW6PN2vWLMbSgdjQGtnWrVvL9u3bJSwsTP766y9p3769pE+fXjp27OhWxjB79mz59ttvzUlnr7zyignC2kMXAAAASUucAq72rtWLKSjXOtfMmTObgOmpuXPnmvkd9a/169c390eNGuUcZdX2XxpgtRShSZMmki1bNtm2bZs5icxBpxk7dqz06tVLcufOLWvXrjWdF/TCDwAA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BYqbN29abdq0MZ8H+jdHv77//vvxnkffI67vmapVq+oJ/dawYcOsQHH9+nXr0UcfNX9nS5QoYf6ezJw5M97zbNu2zSpatKiVO3duq1KlSmb/Pf3009bt27e9uv4E3Hg6cOCAlSJFCuvjjz92hi/9oXbt2jVe88Rluf5m165dVlBQkLV48WJz/+zZs1b+/PmtF198MV7z7N271/zR0ef0gyMQA+6mTZvMdn777bfm/vHjx61cuXJZI0aMiNc8U6dOtfbs2eM2T8qUKc0/S4FCQ3ry5MmtjRs3mvv79++3MmXKZE2ePDle8yxbtsx8sDro/suePbv1+uuvW4Fi3rx55o/Br7/+6gzt+gdk1qxZXplHw4p+zjz++OMBF3D1H2MdCNDPB6U/a33vf/755/GaRz9rKleubAWyiRMnWtmyZbMOHTpk7q9du9b8E/PDDz/Ea56dO3eav1Ouv2e6D3fs2GEFildeecXKly+fderUKXN/6dKlJohu3brVq/MsWLDATLNv3z4rUPTt29cqXLiwdf78eXP/s88+M+8B178xcZlHB2H0HwTHAIR+Xutn1PTp0726/gTceBo5cqT5L8R1NGTatGnmv94bN27EeZ64LNff9O/f3/x362rcuHFW5syZrfDwcK/ME6gBt1u3blaVKlUe+NDUkVdvzqN0nl69elmBQj/4HnnkEbfHevbsaZUuXdqr86iaNWtaPXr0sAJFgwYNzKizq6eeesr8HsR3ntOnT5v3koaTjh07BlzArVatmhm1d6VHf5o0aRKveTTg6sjk7t27rb/++su6c+eOFWj0KODAgQPdHnv44Yet9u3bx2ue1q1bm30YyHLmzGmNGjXK7bEyZcpE+3clLvPo71OdOnWsQHH37l0rQ4YM1ttvv+32eKFChayXXnopXvNottF/oFzpEYAxY8Z4dRs4ySyedu3aJZUqVZKgoCDnY9WqVZNbt26ZmqS4zhOX5fob3YbKlSu7PabbcOnSJXNRDm/NE4ii2k6tddNaSW/N46jXDaSar6i286+//jJ11/GZR+u+9CIweinvV1991dSADRgwQAJFVNupj8dnHh3s6Ny5s/Tu3VuqVKkigUbX/7fffovVvonNPHv27JGnn35aHnnkEcmZM6d88sknEij0PI79+/fHat94Os/atWulZcuWcuPGDfn1119NvXIg0fpiraGNzb6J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"/>
+</div>
+</div>
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>mean epistemic uncertainty on CIFAR-10: 0.0081
+mean epistemic uncertainty on SVHN:     0.0186
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=dad5fd6a">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<p>The epistemic uncertainty is mostly low on CIFAR-10 and higher on SVHN. How well an uncertainty separates them is measured by the AUROC: the probability that a random SVHN image gets a higher uncertainty than a random CIFAR-10 image. 0.5 is chance, 1 a perfect separation.</p>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-CodeCell jp-Notebook-cell" id="cell-id=eaab3839">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea">
+<div class="jp-InputPrompt jp-InputArea-prompt"><span class="md-visually-hidden">In </span>[7]</div>
+<div class="jp-CodeMirrorEditor jp-Editor jp-InputArea-editor" data-type="inline">
+<div class="CodeMirror cm-s-jupyter">
+<div class="highlight highlight-ipynb hl-python copy"><pre><span></span><code><span class="k">def</span><span class="w"> </span><span class="nf">auroc</span><span class="p">(</span><span class="n">familiar</span><span class="p">,</span> <span class="n">unfamiliar</span><span class="p">):</span>
+    <span class="n">ranks</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">familiar</span><span class="p">,</span> <span class="n">unfamiliar</span><span class="p">])</span><span class="o">.</span><span class="n">argsort</span><span class="p">()</span><span class="o">.</span><span class="n">argsort</span><span class="p">()</span><span class="o">.</span><span class="n">float</span><span class="p">()</span> <span class="o">+</span> <span class="mi">1</span>
+    <span class="n">n</span><span class="p">,</span> <span class="n">m</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">familiar</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">unfamiliar</span><span class="p">)</span>
+    <span class="k">return</span> <span class="p">((</span><span class="n">ranks</span><span class="p">[</span><span class="n">n</span><span class="p">:]</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">-</span> <span class="n">m</span> <span class="o">*</span> <span class="p">(</span><span class="n">m</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="mi">2</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">n</span> <span class="o">*</span> <span class="n">m</span><span class="p">))</span><span class="o">.</span><span class="n">item</span><span class="p">()</span>
+
+
+<span class="n">uncertainties</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"epistemic"</span><span class="p">:</span> <span class="p">(</span><span class="n">epistemic_cifar</span><span class="p">,</span> <span class="n">epistemic_svhn</span><span class="p">),</span>
+    <span class="s2">"aleatoric"</span><span class="p">:</span> <span class="p">(</span><span class="n">aleatoric_cifar</span><span class="p">,</span> <span class="n">aleatoric_svhn</span><span class="p">),</span>
+    <span class="s2">"total"</span><span class="p">:</span> <span class="p">(</span>
+        <span class="n">aleatoric_cifar</span> <span class="o">+</span> <span class="n">epistemic_cifar</span><span class="p">,</span>
+        <span class="n">aleatoric_svhn</span> <span class="o">+</span> <span class="n">epistemic_svhn</span><span class="p">,</span>
+    <span class="p">),</span>
+<span class="p">}</span>
+<span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="p">(</span><span class="n">cifar</span><span class="p">,</span> <span class="n">svhn</span><span class="p">)</span> <span class="ow">in</span> <span class="n">uncertainties</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"AUROC of the </span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2"> uncertainty: </span><span class="si">{</span><span class="n">auroc</span><span class="p">(</span><span class="n">cifar</span><span class="p">,</span><span class="w"> </span><span class="n">svhn</span><span class="p">)</span><span class="si">:</span><span class="s2">.3f</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</code></pre></div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell-outputWrapper">
+<div class="jp-Collapser jp-OutputCollapser jp-Cell-outputCollapser">
+</div>
+<div class="jp-OutputArea jp-Cell-outputArea">
+<div class="jp-OutputArea-child">
+<div class="jp-OutputPrompt jp-OutputArea-prompt"></div>
+<div class="jp-RenderedText jp-OutputArea-output" data-mime-type="text/plain" tabindex="0">
+<pre>AUROC of the epistemic uncertainty: 0.794
+AUROC of the aleatoric uncertainty: 0.845
+AUROC of the total uncertainty: 0.844
+</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="jp-Cell jp-MarkdownCell jp-Notebook-cell" id="cell-id=80187049">
+<div class="jp-Cell-inputWrapper" tabindex="0">
+<div class="jp-Collapser jp-InputCollapser jp-Cell-inputCollapser">
+</div>
+<div class="jp-InputArea jp-Cell-inputArea"><div class="jp-RenderedHTMLCommon jp-RenderedMarkdown jp-MarkdownOutput" data-mime-type="text/markdown">
+<p>A threshold on the uncertainty thus flags many unfamiliar inputs, for example to hand them to a human instead of trusting the prediction. Here, the total uncertainty separates the two datasets a little better than the epistemic uncertainty alone: SVHN images also make each forward pass unsure about the class.</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div> <!-- jupyter-wrapper -->
+<script data-mathjax-url="https://cdn.jsdelivr.net/npm/mathjax@4.1.3/tex-mml-chtml.js" data-zensical-mathjax="">
+(() => {
+  const url = new URL(document.currentScript.dataset.mathjaxUrl, document.baseURI).href;
+  const start = () => {
+    if (window.__zensicalNotebookMathJax) {
+      window.__zensicalNotebookMathJax.refresh();
+      return;
+    }
+
+    let loading;
+    let timer;
+    let previous = [];
+
+    const ready = () => {
+      const mathjax = window.MathJax;
+      if (mathjax?.typesetPromise || mathjax?.startup?.promise)
+        return Promise.resolve(mathjax.startup?.promise).then(() => window.MathJax);
+      if (loading)
+        return loading;
+
+      // An existing legacy runtime must not be replaced by a modern one.
+      if (mathjax?.Hub)
+        return Promise.reject(new Error("A MathJax 2 runtime is already loaded"));
+
+      let script = Array.from(document.scripts).find(script =>
+        script.src && (
+          script.src === url ||
+          /\/(?:tex|tex-mml)-(?:chtml|svg)(?:-full)?\.js(?:[?#]|$)/i.test(script.src)
+        )
+      );
+      const existing = Boolean(script);
+
+      // Site configuration is preserved, including custom TeX packages,
+      // delimiters, and startup hooks. Defaults are provided only when absent.
+      if (!mathjax)
+        window.MathJax = {
+          tex: { tags: "ams" },
+          options: { ignoreHtmlClass: ".*", processHtmlClass: "arithmatex" },
+          startup: { typeset: false }
+        };
+
+      if (!script) {
+        script = document.createElement("script");
+        script.src = url;
+        script.async = true;
+      }
+      const component = script;
+      loading = new Promise((resolve, reject) => {
+        component.addEventListener("load", resolve, { once: true });
+        component.addEventListener("error", () => {
+          if (!existing)
+            component.remove();
+          reject(new Error(`MathJax could not be loaded from ${component.src}`));
+        }, { once: true });
+        if (!existing)
+          document.head.appendChild(component);
+      }).then(() => {
+        const runtime = window.MathJax;
+        if (!runtime?.startup?.promise || !runtime?.typesetPromise)
+          throw new Error("The MathJax component must provide a version 3 or 4 runtime");
+        return runtime.startup.promise.then(() => runtime);
+      }).catch(error => {
+        loading = undefined;
+        throw error;
+      });
+      return loading;
+    };
+
+    const render = () => {
+      const roots = Array.from(document.querySelectorAll(".jupyter-wrapper"));
+      if (!roots.length && !previous.length)
+        return;
+
+      ready().then(mathjax => {
+        const typeset = () => {
+          // MathItems for detached pages are removed before another notebook
+          // is processed. Already rendered regions are left to site callbacks.
+          const detached = previous.filter(root => !root.isConnected);
+          if (detached.length)
+            mathjax.typesetClear(detached);
+          previous = roots.filter(root => root.isConnected);
+          const regions = previous.flatMap(root =>
+            Array.from(root.querySelectorAll(".arithmatex"))
+          );
+          const pending = regions.filter(region => !region.querySelector("mjx-container"));
+          if (!pending.length)
+            return;
+          if (pending.length === regions.length)
+            mathjax.texReset();
+          return mathjax.typesetPromise(pending);
+        };
+
+        // Version 4 serializes its own operations. Chaining its startup promise
+        // would deadlock. Version 3 must be synchronized through that promise.
+        if (parseInt(mathjax.version, 10) >= 4)
+          return mathjax.whenReady(() => {}).then(typeset);
+        const result = Promise.resolve(mathjax.startup.promise).then(typeset);
+        mathjax.startup.promise = result.catch(() => {});
+        return result;
+      }).catch(error => console.error("Notebook math could not be rendered:", error));
+    };
+
+    // Script re-evaluation and document$ emissions are combined so that site
+    // callbacks can finish scheduling their own typesetting first.
+    const refresh = () => {
+      clearTimeout(timer);
+      timer = setTimeout(render, 0);
+    };
+    window.__zensicalNotebookMathJax = { refresh };
+    window.document$?.subscribe(refresh);
+    refresh();
+  };
+
+  if (document.readyState === "loading")
+    document.addEventListener("DOMContentLoaded", start, { once: true });
+  else
+    start();
+})();
+</script>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-circle-arrow-up" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 12-4-4-4 4M12 16V8"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+    
+      
+      <nav class="md-footer__inner md-grid" aria-label="Footer" >
+        
+          
+          <a href="../regression/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Uncertainty in regression">
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
+            </div>
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Previous
+              </span>
+              <div class="md-ellipsis">
+                Uncertainty in regression
+              </div>
+            </div>
+          </a>
+        
+        
+          
+          <a href="../../api/bnn/" class="md-footer__link md-footer__link--next" aria-label="Next: bnn">
+            <div class="md-footer__title">
+              <span class="md-footer__direction">
+                Next
+              </span>
+              <div class="md-ellipsis">
+                bnn
+              </div>
+            </div>
+            <div class="md-footer__button md-icon">
+              
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </div>
+          </a>
+        
+      </nav>
+    
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+    <div class="md-copyright__highlight">
+      Copyright &copy; Philipp Oberdiek
+    </div>
+  
+  
+    Made with
+    <a href="https://zensical.org/" target="_blank" rel="noopener">
+      Zensical
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog" role="status" aria-atomic="true">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      
+      
+        
+        
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.code.copy","navigation.footer","navigation.instant","navigation.sections","navigation.top","search.highlight"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"provider":"mike"}}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.40ef154a.min.js"></script>
+      
+      
+    
+  </body>
+</html>

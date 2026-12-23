@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <url>
+        <loc>https://ronmckay.github.io/bnn/2.1/</loc>
+      </url>
+      <url>
+        <loc>https://ronmckay.github.io/bnn/2.1/api/bnn/</loc>
+      </url>
+      <url>
+        <loc>https://ronmckay.github.io/bnn/2.1/api/distributions/</loc>
+      </url>
+      <url>
+        <loc>https://ronmckay.github.io/bnn/2.1/api/utils/</loc>
+      </url>
+      <url>
+        <loc>https://ronmckay.github.io/bnn/2.1/examples/out-of-distribution/</loc>
+      </url>
+      <url>
+        <loc>https://ronmckay.github.io/bnn/2.1/examples/regression/</loc>
+      </url>
+      <url>
+        <loc>https://ronmckay.github.io/bnn/2.1/guide/building-models/</loc>
+      </url>
+      <url>
+        <loc>https://ronmckay.github.io/bnn/2.1/guide/deployment/</loc>
+      </url>
+      <url>
+        <loc>https://ronmckay.github.io/bnn/2.1/guide/performance/</loc>
+      </url>
+      <url>
+        <loc>https://ronmckay.github.io/bnn/2.1/guide/training/</loc>
+      </url>
+</urlset>
