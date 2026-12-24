@@ -1,0 +1,30 @@
+# Publishes documentation fixes without a new release.
+#
+# Actions > Publish docs > Run workflow (always from main). There is nothing to
+# choose: it replaces the documentation of the latest release with the one on
+# main. It refuses to do so if the package has changed since that release,
+# because the documentation could then describe features that nobody can
+# install yet (see .github/scripts/plan_docs.sh). Publish a release in that
+# case, which always publishes the documentation too.
+name: Publish docs
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Only one manual run at a time gets to the gh-pages queue in deploy-docs.yml.
+# GitHub keeps a single waiting job per queue, so a second manual run could
+# otherwise cancel the waiting job of a release.
+concurrency:
+  group: publish-docs
+  cancel-in-progress: false
+
+jobs:
+  docs:
+    name: publish-docs
+    if: github.repository == 'RonMcKay/bnn' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/deploy-docs.yml
+    permissions:
+      contents: write

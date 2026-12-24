@@ -38,6 +38,8 @@ make docs-serve
 
 `make docs` builds it in strict mode, as CI does, so broken links fail the build. The site is published for each release, with one version per minor release.
 
+Maintainers can publish documentation fixes without a release by running the "Publish docs" workflow on `main`. It replaces the documentation of the latest release, and refuses to run if the code in `bnn/` (including docstrings), the supported Python version or the dependencies have changed since then. Those changes need a new release.
+
 The example notebooks in `docs/examples` are stored with their outputs, which the site shows. After changing a notebook, run it again from top to bottom and save it with the outputs. CI runs a short version of each notebook with `BNN_SMOKE_TEST=1`; `make test-notebooks` does the same locally, after `uv pip install torchvision`.
 
 ## Pull requests
