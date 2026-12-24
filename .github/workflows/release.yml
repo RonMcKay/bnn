@@ -245,62 +245,17 @@ jobs:
           packages-dir: dist
           print-hash: true
 
-  # Final releases only: the docs of each minor version X.Y live on the gh-pages
-  # branch, and patch releases replace them. The latest release is also served
-  # as "latest", the default version of the site.
+  # Final releases only.
   docs:
     name: publish-docs
     needs:
       - prepare
       - publish
     if: needs.prepare.outputs.prerelease == 'false'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    uses: ./.github/workflows/deploy-docs.yml
     permissions:
       contents: write
-    concurrency:
-      group: gh-pages
-      cancel-in-progress: false
-    steps:
-      - name: Check out the release commit
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.prepare.outputs.sha }}
-
-      - name: Check for documentation
-        id: check
-        run: |
-          if [ -f zensical.toml ]; then
-            echo "present=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice title=Documentation::The release commit has no zensical.toml, so there is nothing to publish."
-          fi
-
-      - name: Install UV
-        if: steps.check.outputs.present == 'true'
-        uses: astral-sh/setup-uv@v10.4.2
-        with:
-          version: "0.11.32"
-          python-version: "3.13"
-          enable-cache: true
-
-      - name: Install locked docs tools
-        if: steps.check.outputs.present == 'true'
-        run: uv sync --locked --only-group docs
-
-      - name: Publish the documentation
-        if: steps.check.outputs.present == 'true'
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-          LATEST: ${{ needs.prepare.outputs.latest }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin gh-pages:gh-pages || true
-          docs_version="${VERSION%.*}"
-          if [ "$LATEST" = true ]; then
-            uv run --no-sync mike deploy --push --update-aliases "$docs_version" latest
-            uv run --no-sync mike set-default --push latest
-          else
-            uv run --no-sync mike deploy --push "$docs_version"
-          fi
+    with:
+      ref: ${{ needs.prepare.outputs.sha }}
+      version: ${{ needs.prepare.outputs.version }}
+      latest: ${{ needs.prepare.outputs.latest }}

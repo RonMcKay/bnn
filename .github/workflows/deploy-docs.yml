@@ -1,0 +1,89 @@
+# Reusable workflow that publishes the documentation. Called by Release (for the
+# released commit and version) and by Publish docs (without inputs).
+#
+# The docs of each minor version X.Y live on the gh-pages branch, and patch
+# releases replace them. The latest release is also served as "latest", the
+# default version of the site.
+name: Deploy docs
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Commit to publish the documentation of"
+        type: string
+        default: main
+      version:
+        description: "Released version X.Y.Z that the commit documents (default: the latest release, if the package has not changed since)"
+        type: string
+        default: ""
+      latest:
+        description: "Whether version is the latest release: true or false (ignored without version)"
+        type: string
+        default: "false"
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: gh-pages
+      cancel-in-progress: false
+    steps:
+      - name: Check out the commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          # Full history and tags, to compare with the latest release.
+          fetch-depth: 0
+
+      # In this job, so that no release can publish its documentation between
+      # the check and the deployment.
+      - name: Check that the package matches the latest release
+        id: plan
+        if: inputs.version == ''
+        run: .github/scripts/plan_docs.sh
+
+      - name: Check for documentation
+        id: check
+        run: |
+          if [ -f zensical.toml ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Documentation::The commit has no zensical.toml, so there is nothing to publish."
+          fi
+
+      - name: Install UV
+        if: steps.check.outputs.present == 'true'
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          version: "0.11.32"
+          python-version: "3.13"
+          enable-cache: true
+
+      - name: Install locked docs tools
+        if: steps.check.outputs.present == 'true'
+        run: uv sync --locked --only-group docs
+
+      - name: Publish the documentation
+        if: steps.check.outputs.present == 'true'
+        env:
+          VERSION: ${{ inputs.version || steps.plan.outputs.version }}
+          LATEST: ${{ inputs.version && inputs.latest || steps.plan.outputs.latest }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin gh-pages:gh-pages || true
+          docs_version="${VERSION%.*}"
+          if [ "$LATEST" = true ]; then
+            uv run --no-sync mike deploy --push --update-aliases "$docs_version" latest
+            uv run --no-sync mike set-default --push latest
+          else
+            uv run --no-sync mike deploy --push "$docs_version"
+          fi
