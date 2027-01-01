@@ -2,7 +2,7 @@
 title: bnn
 ---
 
-<h1 class="bnn-banner"><img src="https://raw.githubusercontent.com/RonMcKay/bnn/main/.github/assets/banner.webp" alt="bnn: Bayesian neural networks for PyTorch"></h1>
+<h1 class="bnn-banner"><img src="assets/banner.webp" alt="bnn: Bayesian neural networks for PyTorch"></h1>
 
 --8<-- "README.md:intro"
 
