@@ -2,11 +2,11 @@
 
 <img src="https://raw.githubusercontent.com/RonMcKay/bnn/main/.github/assets/banner.webp" alt="bnn: Bayesian neural networks for PyTorch" width="100%">
 
-[![PyPI](https://img.shields.io/pypi/v/bnn-pytorch?label=PyPI&color=8b5cf6)](https://pypi.org/project/bnn-pytorch/)
+[![PyPI](https://img.shields.io/pypi/v/bnn-pytorch?label=PyPI&color=0b5563)](https://pypi.org/project/bnn-pytorch/)
 [![Downloads](https://img.shields.io/pepy/dt/bnn-pytorch)](https://pepy.tech/projects/bnn-pytorch)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab?logo=python&logoColor=white)](https://pypi.org/project/bnn-pytorch/)
 [![PyTorch 2.1+](https://img.shields.io/badge/PyTorch-2.1%2B-ee4c2c?logo=pytorch&logoColor=white)](https://pytorch.org/)
-[![Docs](https://img.shields.io/badge/docs-ronmckay.github.io%2Fbnn-a78bfa)](https://ronmckay.github.io/bnn/)
+[![Docs](https://img.shields.io/badge/docs-ronmckay.github.io%2Fbnn-327a89)](https://ronmckay.github.io/bnn/)
 [![DOI](https://img.shields.io/badge/DOI-10.5281%2Fzenodo.25501875-1682d4)](https://doi.org/10.5281/zenodo.25501875)
 
 [![CI](https://github.com/RonMcKay/bnn/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/RonMcKay/bnn/actions/workflows/ci.yml?query=branch%3Amain)

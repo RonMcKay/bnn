@@ -41,8 +41,8 @@ features = [
 ]
 
 [project.theme.font]
-text = "Inter"
-code = "JetBrains Mono"
+text = "Source Sans 3"
+code = "Source Code Pro"
 
 [[project.theme.palette]]
 media = "(prefers-color-scheme: light)"
